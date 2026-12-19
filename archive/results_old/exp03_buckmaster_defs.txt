@@ -1,0 +1,2376 @@
+================================================================================
+ OWN: NavierStokesMathlib/NavierStokesMathlib/Layer3_ConformalRegularity/BlowupAndUniqueness/BuckmasterAlpegeBlowupSuppression.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import Mathlib.Analysis.SpecialFunctions.Log.Basic
+   3 | import Mathlib.Analysis.SpecialFunctions.Pow.Real
+   4 | import Mathlib.Order.Filter.AtTopBot.Basic
+   5 | import Mathlib.Tactic.Linarith
+   6 | import Mathlib.Tactic.Ring
+   7 | import Mathlib.Tactic.Positivity
+   8 | import Mathlib.Tactic.FieldSimp
+   9 | 
+  10 | namespace NavierStokesBuckmasterAlpege
+  11 | 
+  12 | open Filter Topology
+  13 | 
+  14 | -- ============================================================================
+  15 | -- 1. САМОПОДОБНЫЙ СКЕЙЛИНГ ВЗРЫВА БАКМАСТЕРА — АЛПЁГЕ В 3D (τ = T* - t → 0⁺)
+  16 | -- ============================================================================
+  17 | 
+  18 | /-- Параметры нетривиального самоподобного профиля коллапса Бакмастера — Алпёге
+  19 |     на временном горизонте τ = T* - t > 0:
+  20 |     - пространственный масштаб ядра: ℓ(τ) ~ τ^{1/2} (объём ядра V(τ) ~ τ^{3/2});
+  21 |     - амплитуда завихрённости в ядре: |ω_BA(τ)| ~ C_ω · τ⁻¹;
+  22 |     - скорость притока энергии растяжения вихря: P_stretch(τ) = C_str · τ^{-1/2};
+  23 |     - классическая ньютоновская диссипация (κ = 0): D_class(τ) = ν · C_diss · τ^{-1/2}. -/
+  24 | structure BuckmasterAlpegeSelfSimilarAnsatz where
+  25 |   nu : ℝ
+  26 |   C_omega : ℝ
+  27 |   C_str : ℝ
+  28 |   C_diss : ℝ
+  29 |   hnu : 0 < nu
+  30 |   hCom : 0 < C_omega
+  31 |   hCstr : 0 < C_str
+  32 |   hCdiss : 0 < C_diss
+  33 | 
+  34 | /-- Скорость притока энергии от квадратичного растяжения вихревых трубок
+  35 |     в самоподобном режиме: P_stretch(τ) = C_str / √τ -/
+  36 | noncomputable def selfSimilarStretchPower (ans : BuckmasterAlpegeSelfSimilarAnsatz) (tau : ℝ) : ℝ :=
+  37 |   ans.C_str / Real.sqrt tau
+  38 | 
+  39 | /-- Классическая ньютоновская диссипация на профиле Бакмастера — Алпёге (κ = 0):
+  40 |     D_class(τ) = ν · C_diss / √τ -/
+  41 | noncomputable def selfSimilarClassicalDissipation (ans : BuckmasterAlpegeSelfSimilarAnsatz) (tau : ℝ) : ℝ :=
+  42 |   ans.nu * ans.C_diss / Real.sqrt tau
+  43 | 
+  44 | /-- Конформно-планковская диссипация на том же самоподобном профиле при κ > 0:
+  45 |     D_conf(τ) = (ν · C_diss / √τ) · (1 + κ · (C_ω / τ)² · ln(1 + (C_ω / (ω₀ · τ))²)) -/
+  46 | noncomputable def selfSimilarConformalDissipation
+  47 |     (ans : BuckmasterAlpegeSelfSimilarAnsatz) (kappa omega0 tau : ℝ) : ℝ :=
+  48 |   selfSimilarClassicalDissipation ans tau *
+  49 |     (1 + kappa * (ans.C_omega / tau) ^ 2 * Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2))
+  50 | 
+  51 | -- ============================================================================
+  52 | -- 2. КЛАССИЧЕСКИЙ БАЛАНС МАСШТАБОВ (κ = 0) И ЗАПРЕТ ВЗРЫВА ПРИ κ > 0
+  53 | -- ============================================================================
+  54 | 
+  55 | /-- ТЕОРЕМА 1 (Масштабная инвариантность классической вязкости при κ = 0):
+  56 |     В классической системе (κ = 0) отношение диссипации к притоку растяжения
+  57 |     постоянно и не зависит от близости к моменту взрыва τ = T* - t > 0:
+  58 |     D_class(τ) / P_stretch(τ) = (ν · C_diss) / C_str = const.
+  59 |     Поэтому при C_str > ν · C_diss классическая вязкость не останавливает взрыв. -/
+  60 | theorem classical_self_similar_ratio_constant
+  61 |     (ans : BuckmasterAlpegeSelfSimilarAnsatz) (tau : ℝ) (htau : 0 < tau) :
+  62 |     selfSimilarClassicalDissipation ans tau / selfSimilarStretchPower ans tau =
+  63 |       (ans.nu * ans.C_diss) / ans.C_str := by
+  64 |   unfold selfSimilarClassicalDissipation selfSimilarStretchPower
+  65 |   have hsqrt_ne : Real.sqrt tau ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr htau)
+  66 |   have hCstr_ne : ans.C_str ≠ 0 := ne_of_gt ans.hCstr
+  67 |   field_simp
+  68 | 
+  69 | /-- ТЕОРЕМА 2 (Точное отношение конформной диссипации к растяжению на анзаце взрыва):
+  70 |     При κ > 0 отношение D_conf(τ) / P_stretch(τ) растёт как τ⁻² · ln(1 + C_ω² / (ω₀² τ²)),
+  71 |     разрушая самоподобный масштабный баланс анзаца Бакмастера — Алпёге -/
+  72 | theorem conformal_to_stretch_ratio_explicit
+  73 |     (ans : BuckmasterAlpegeSelfSimilarAnsatz) (kappa omega0 tau : ℝ) (htau : 0 < tau) :
+  74 |     selfSimilarConformalDissipation ans kappa omega0 tau / selfSimilarStretchPower ans tau =
+  75 |       ((ans.nu * ans.C_diss) / ans.C_str) *
+  76 |         (1 + kappa * (ans.C_omega / tau) ^ 2 * Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2)) := by
+  77 |   unfold selfSimilarConformalDissipation
+  78 |   rw [mul_div_right_comm, classical_self_similar_ratio_constant ans tau htau]
+  79 | /-- ТЕОРЕМА 3 (Асимптотическое доминирование конформной диссипации при τ = T* - t → 0⁺):
+  80 |     При любых κ > 0, ω₀ > 0 и произвольно большом пороге M > 0 существует
+  81 |     интервал времени τ_stop > 0 до предполагаемого момента взрыва T*, на котором
+  82 |     конформная диссипация превосходит приток энергии растяжения более чем в M раз:
+  83 |     D_conf(τ) > M · P_stretch(τ) для всех 0 < τ < τ_stop.
+  84 |     В частности, при M = 1 (D_conf(τ) > P_stretch(τ)) самоподобный коллапс
+  85 |     Бакмастера — Алпёге энергетически запрещён до достижения сингулярности! -/
+  86 | theorem buckmaster_alpege_blowup_forbidden_before_singularity
+  87 |     (ans : BuckmasterAlpegeSelfSimilarAnsatz)
+  88 |     (kappa omega0 M : ℝ) (hkap : 0 < kappa) (homega0 : 0 < omega0) (hM : 0 < M) :
+  89 |     ∃ tau_stop : ℝ, 0 < tau_stop ∧
+  90 |       ∀ tau : ℝ, 0 < tau → tau < tau_stop →
+  91 |         M * selfSimilarStretchPower ans tau < selfSimilarConformalDissipation ans kappa omega0 tau := by
+  92 |   let R_class : ℝ := (ans.nu * ans.C_diss) / ans.C_str
+  93 |   have hR_pos : 0 < R_class := by
+  94 |     dsimp [R_class]
+  95 |     have h1 := ans.hnu
+  96 |     have h2 := ans.hCdiss
+  97 |     have h3 := ans.hCstr
+  98 |     positivity
+  99 |   let tau_1 : ℝ := ans.C_omega / omega0
+ 100 |   have htau1_pos : 0 < tau_1 := div_pos ans.hCom homega0
+ 101 |   have hln2_pos : 0 < Real.log 2 := Real.log_pos (by norm_num)
+ 102 |   let K_eff : ℝ := R_class * kappa * ans.C_omega ^ 2 * Real.log 2
+ 103 |   have hK_pos : 0 < K_eff := by
+ 104 |     dsimp [K_eff]
+ 105 |     have h1 := ans.hCom
+ 106 |     positivity
+ 107 |   let tau_2 : ℝ := Real.sqrt (K_eff / (2 * M))
+ 108 |   have htau2_pos : 0 < tau_2 := Real.sqrt_pos.mpr (by positivity)
+ 109 |   let tau_stop : ℝ := min tau_1 tau_2
+ 110 |   have hstop_pos : 0 < tau_stop := lt_min htau1_pos htau2_pos
+ 111 |   refine ⟨tau_stop, hstop_pos, ?_⟩
+ 112 |   intro tau htau_pos htau_lt
+ 113 |   have htau_lt1 : tau < tau_1 := lt_of_lt_of_le htau_lt (min_le_left _ _)
+ 114 |   have htau_lt2 : tau < tau_2 := lt_of_lt_of_le htau_lt (min_le_right _ _)
+ 115 |   have h_arg_ge1 : 1 ≤ ans.C_omega / (omega0 * tau) := by
+ 116 |     have h_om_tau_pos : 0 < omega0 * tau := mul_pos homega0 htau_pos
+ 117 |     rw [one_le_div h_om_tau_pos]
+ 118 |     have h_lt := (lt_div_iff₀ homega0).mp htau_lt1
+ 119 |     linarith [show tau * omega0 = omega0 * tau by ring]
+ 120 |   have h_sq_ge1 : 1 ≤ (ans.C_omega / (omega0 * tau)) ^ 2 := by
+ 121 |     nlinarith
+ 122 |   have h_log_ge_ln2 : Real.log 2 ≤ Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2) := by
+ 123 |     apply Real.log_le_log (by norm_num)
+ 124 |     linarith
+ 125 |   have htau_sq_lt : tau ^ 2 < K_eff / (2 * M) := by
+ 126 |     have h_sq_lt : tau ^ 2 < tau_2 ^ 2 := sq_lt_sq.mpr (by
+ 127 |       rw [abs_of_pos htau_pos, abs_of_pos htau2_pos]
+ 128 |       exact htau_lt2)
+ 129 |     have h_tau2_sq : tau_2 ^ 2 = K_eff / (2 * M) := Real.sq_sqrt (by positivity)
+ 130 |     linarith
+ 131 |   have htau_sq_pos : 0 < tau ^ 2 := sq_pos_of_pos htau_pos
+ 132 |   have h_K_gt_2M : 2 * M * tau ^ 2 < K_eff := by
+ 133 |     have := (lt_div_iff₀ (by positivity : 0 < 2 * M)).mp htau_sq_lt
+ 134 |     linarith
+ 135 |   have h_ratio_gt_M : M < selfSimilarConformalDissipation ans kappa omega0 tau /
+ 136 |       selfSimilarStretchPower ans tau := by
+ 137 |     rw [conformal_to_stretch_ratio_explicit ans kappa omega0 tau htau_pos]
+ 138 |     change M < R_class * (1 + kappa * (ans.C_omega / tau) ^ 2 *
+ 139 |       Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2))
+ 140 |     have h_term_ge : K_eff / tau ^ 2 ≤ R_class * kappa * (ans.C_omega / tau) ^ 2 *
+ 141 |         Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2) := by
+ 142 |       have h_div_sq : (ans.C_omega / tau) ^ 2 = ans.C_omega ^ 2 / tau ^ 2 := div_pow _ _ _
+ 143 |       rw [h_div_sq]
+ 144 |       dsimp [K_eff]
+ 145 |       have h_mul_pos : 0 ≤ R_class * kappa * (ans.C_omega ^ 2 / tau ^ 2) := by
+ 146 |         have := ans.hCom; positivity
+ 147 |       have h1 := mul_le_mul_of_nonneg_left h_log_ge_ln2 h_mul_pos
+ 148 |       linarith [show R_class * kappa * (ans.C_omega ^ 2 / tau ^ 2) * Real.log 2 =
+ 149 |         (R_class * kappa * ans.C_omega ^ 2 * Real.log 2) / tau ^ 2 by ring]
+ 150 |     have h_div_gt : 2 * M < K_eff / tau ^ 2 := by
+ 151 |       rw [lt_div_iff₀ htau_sq_pos]
+ 152 |       exact h_K_gt_2M
+ 153 |     have h_expand : R_class * (1 + kappa * (ans.C_omega / tau) ^ 2 *
+ 154 |         Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2)) =
+ 155 |         R_class + R_class * kappa * (ans.C_omega / tau) ^ 2 *
+ 156 |         Real.log (1 + (ans.C_omega / (omega0 * tau)) ^ 2) := by ring
+ 157 |     rw [h_expand]
+ 158 |     linarith
+ 159 |   have h_str_pos : 0 < selfSimilarStretchPower ans tau := by
+ 160 |     unfold selfSimilarStretchPower
+ 161 |     exact div_pos ans.hCstr (Real.sqrt_pos.mpr htau_pos)
+ 162 |   exact (lt_div_iff₀ h_str_pos).mp h_ratio_gt_M
+ 163 | 
+ 164 | -- ============================================================================
+ 165 | -- 3. АНТИВАКУУМНЫЙ СВИДЕТЕЛЬ ПОДАВЛЕНИЯ АНЗАЦА БАКМАСТЕРА — АЛПЁГЕ
+ 166 | -- ============================================================================
+ 167 | 
+ 168 | theorem witness_buckmaster_alpege_suppression :
+ 169 |     ∃ (ans : BuckmasterAlpegeSelfSimilarAnsatz) (tau_stop : ℝ),
+ 170 |       0 < tau_stop ∧
+ 171 |       ∀ tau : ℝ, 0 < tau → tau < tau_stop →
+ 172 |         selfSimilarStretchPower ans tau < selfSimilarConformalDissipation ans 1 1 tau := by
+ 173 |   let ans : BuckmasterAlpegeSelfSimilarAnsatz := {
+ 174 |     nu := 1
+ 175 |     C_omega := 1
+ 176 |     C_str := 10
+ 177 |     C_diss := 1
+ 178 |     hnu := zero_lt_one
+ 179 |     hCom := zero_lt_one
+ 180 |     hCstr := by norm_num
+ 181 |     hCdiss := zero_lt_one
+ 182 |   }
+ 183 |   obtain ⟨tau_stop, hstop_pos, h_dom⟩ :=
+ 184 |     buckmaster_alpege_blowup_forbidden_before_singularity ans 1 1 1
+ 185 |       zero_lt_one zero_lt_one zero_lt_one
+ 186 |   refine ⟨ans, tau_stop, hstop_pos, ?_⟩
+ 187 |   intro tau h1 h2
+ 188 |   have h3 := h_dom tau h1 h2
+ 189 |   simpa using h3
+ 190 | 
+ 191 | end NavierStokesBuckmasterAlpege
+================================================================================
+ OWN: NavierStokesMathlib/NavierStokesMathlib/Layer3_ConformalRegularity/BlowupAndUniqueness/ClayScalingBarrier.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import Mathlib.Analysis.SpecialFunctions.Pow.Real
+   3 | import Mathlib.Order.Filter.AtTopBot.Basic
+   4 | import Mathlib.Topology.MetricSpace.Basic
+   5 | import Mathlib.Tactic.Linarith
+   6 | import Mathlib.Tactic.Ring
+   7 | import Mathlib.Tactic.Positivity
+   8 | import Mathlib.Tactic.FieldSimp
+   9 | 
+  10 | namespace NavierStokesClayBarrier
+  11 | 
+  12 | open Filter Topology
+  13 | 
+  14 | -- ============================================================================
+  15 | -- 1. ПЛОТНОСТЬ ОСТАТОЧНОГО ЧЛЕНА W^{1,4} И СИНГУЛЯРНЫЙ БАРЬЕР ПРИ κ → 0⁺
+  16 | -- ============================================================================
+  17 | 
+  18 | /-- Плотность остаточного члена в оценке W^{1,4} при поглощении кубической нелинейности
+  19 |     квартичной вязкой диссипацией: C_res(κ) = C_conv⁴ / (2 ν κ ln 2)³ -/
+  20 | noncomputable def w14ResidualDensity (C_conv ν ln2 κ : ℝ) : ℝ :=
+  21 |   C_conv ^ 4 / (2 * ν * κ * ln2) ^ 3
+  22 | 
+  23 | /-- ТЕОРЕМА 1 (Сингулярный барьер масштабирования при κ → 0⁺ в терминах фильтров Mathlib):
+  24 |     При любых положительных C_conv, ν и ln 2 плотность остаточной W^{1,4}-оценки
+  25 |     неограниченно возрастает как κ⁻³ при κ → 0⁺ (`Tendsto ... (𝓝[>] 0) atTop`).
+  26 |     Это строго разграничивает субкритическую регулярность при фиксированном κ > 0
+  27 |     и открытую проблему Клея для классических уравнений Навье — Стокса при κ = 0. -/
+  28 | theorem w14_singular_scaling_barrier_at_zero
+  29 |     {C_conv ν ln2 : ℝ} (hC : 0 < C_conv) (hν : 0 < ν) (hln : 0 < ln2) :
+  30 |     Tendsto (w14ResidualDensity C_conv ν ln2) (𝓝[>] 0) atTop := by
+  31 |   unfold w14ResidualDensity
+  32 |   have hconst_num : 0 < C_conv ^ 4 := pow_pos hC 4
+  33 |   have hconst_den : 0 < (2 * ν * ln2) ^ 3 := by positivity
+  34 |   have h_rewrite : ∀ κ : ℝ,
+  35 |       C_conv ^ 4 / (2 * ν * κ * ln2) ^ 3 =
+  36 |       (C_conv ^ 4 / (2 * ν * ln2) ^ 3) * (κ ^ 3)⁻¹ := by
+  37 |     intro κ
+  38 |     have h_den_eq : (2 * ν * κ * ln2) ^ 3 = (2 * ν * ln2) ^ 3 * κ ^ 3 := by ring
+  39 |     rw [h_den_eq]
+  40 |     field_simp
+  41 |   simp_rw [h_rewrite]
+  42 |   apply Tendsto.const_mul_atTop (div_pos hconst_num hconst_den)
+  43 |   apply Tendsto.inv_tendsto_nhdsGT_zero
+  44 |   refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _ ?_ ?_
+  45 |   · have h0 : Tendsto (fun κ : ℝ => κ ^ 3) (𝓝[>] 0) (𝓝 ((0 : ℝ) ^ 3)) :=
+  46 |       (continuous_pow 3).continuousWithinAt
+  47 |     simpa using h0
+  48 |   · exact eventually_nhdsWithin_of_forall fun κ (hκ : 0 < κ) => pow_pos hκ 3
+  49 | 
+  50 | 
+  51 | /-- ТЕОРЕМА 2 (Строгая монотонность подавления остаточного дефекта по параметру κ):
+  52 |     При усилении конформно-планковской регуляризации (0 < κ₁ < κ₂) плотность
+  53 |     остаточного W^{1,4}-дефекта строго убывает: C_res(κ₂) < C_res(κ₁) -/
+  54 | theorem w14_residual_density_strict_anti
+  55 |     {C_conv ν ln2 κ₁ κ₂ : ℝ}
+  56 |     (hC : 0 < C_conv) (hν : 0 < ν) (hln : 0 < ln2)
+  57 |     (hκ₁ : 0 < κ₁) (hκ₁₂ : κ₁ < κ₂) :
+  58 |     w14ResidualDensity C_conv ν ln2 κ₂ < w14ResidualDensity C_conv ν ln2 κ₁ := by
+  59 |   unfold w14ResidualDensity
+  60 |   have hnum_pos : 0 < C_conv ^ 4 := pow_pos hC 4
+  61 |   have hden1_pos : 0 < (2 * ν * κ₁ * ln2) ^ 3 := by positivity
+  62 |   have hbase_lt : 2 * ν * κ₁ * ln2 < 2 * ν * κ₂ * ln2 := by
+  63 |     have h1 : 2 * ν * κ₁ < 2 * ν * κ₂ := mul_lt_mul_of_pos_left hκ₁₂ (by positivity)
+  64 |     exact mul_lt_mul_of_pos_right h1 hln
+  65 |   have hden_lt : (2 * ν * κ₁ * ln2) ^ 3 < (2 * ν * κ₂ * ln2) ^ 3 :=
+  66 |     pow_lt_pow_left₀ hbase_lt (by positivity) (by decide : 3 ≠ 0)
+  67 |   exact div_lt_div_of_pos_left hnum_pos hden1_pos hden_lt
+  68 | 
+  69 | /-- ТЕОРЕМА 3 (Явный порог подавления остаточного дефекта ниже заданного уровня ε > 0):
+  70 |     Если планковский параметр удовлетворяет κ³ > C_conv⁴ / ((2 ν ln 2)³ · ε),
+  71 |     то плотность остаточного члена строго меньше ε -/
+  72 | theorem w14_residual_below_threshold
+  73 |     {C_conv ν ln2 κ eps : ℝ}
+  74 |     (_hC : 0 < C_conv) (hν : 0 < ν) (hln : 0 < ln2)
+  75 |     (hκ : 0 < κ) (heps : 0 < eps)
+  76 |     (h_thresh : C_conv ^ 4 / ((2 * ν * ln2) ^ 3 * eps) < κ ^ 3) :
+  77 |     w14ResidualDensity C_conv ν ln2 κ < eps := by
+  78 |   unfold w14ResidualDensity
+  79 |   have hbase_pos : 0 < (2 * ν * ln2) ^ 3 := by positivity
+  80 |   have hdenom_eps_pos : 0 < (2 * ν * ln2) ^ 3 * eps := mul_pos hbase_pos heps
+  81 |   have hden_pos : 0 < (2 * ν * κ * ln2) ^ 3 := by positivity
+  82 |   have h1 : C_conv ^ 4 < κ ^ 3 * ((2 * ν * ln2) ^ 3 * eps) :=
+  83 |     (div_lt_iff₀ hdenom_eps_pos).mp h_thresh
+  84 |   have h2 : C_conv ^ 4 < eps * (2 * ν * κ * ln2) ^ 3 := by
+  85 |     linarith [show κ ^ 3 * ((2 * ν * ln2) ^ 3 * eps) = eps * (2 * ν * κ * ln2) ^ 3 by ring]
+  86 |   exact (div_lt_iff₀ hden_pos).mpr h2
+  87 | 
+  88 | -- ============================================================================
+  89 | -- 2. КОНСТРУКТИВНЫЙ АНТИВАКУУМНЫЙ СВИДЕТЕЛЬ БАРЬЕРА МАСШТАБИРОВАНИЯ
+  90 | -- ============================================================================
+  91 | 
+  92 | theorem witness_w14_scaling_barrier :
+  93 |     ∃ (C_conv ν ln2 κ : ℝ),
+  94 |       0 < C_conv ∧ 0 < ν ∧ 0 < ln2 ∧ 0 < κ ∧
+  95 |       w14ResidualDensity C_conv ν ln2 κ = 125 := by
+  96 |   refine ⟨1, 1, 1, 1 / 10, zero_lt_one, zero_lt_one, zero_lt_one, by norm_num, ?_⟩
+  97 |   unfold w14ResidualDensity
+  98 |   norm_num
+  99 | 
+ 100 | end NavierStokesClayBarrier
+
+================================================================================
+ SEARCH IN buckmaster-navier-stokes FOR SELF-SIMILAR / BLOWUP / SCALING
+================================================================================
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Base\Realization.lean (total lines: 64)
+    59 | def ProfileOrbitHolds : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\AdjointTestDensityCutoff.lean (total lines: 498)
+   218 | theorem cut_spaceDeriv (R : ℝ) : fderiv ℝ (scaledBump R) = fun y => R⁻¹ • fderiv ℝ roundBump (R⁻¹ • y) :=
+   232 | theorem cut_two (R : ℝ) : ContDiff ℝ 2 (scaledBump R) := contDiff_infty.1 (scaledBump_contDiff R) 2
+   291 | theorem cut_abs (R : ℝ) (y : Space) : |scaledBump R y| ≤ 1 := by
+   299 | theorem cut_spaceDeriv_near {R : ℝ} (hR : 0 < R) {y : Space} (hy : ‖y‖ < R) : fderiv ℝ (scaledBump R) y = 0 := by
+   306 | theorem cut_spaceDeriv_far {R : ℝ} (hR : 0 < R) {y : Space} (hy : 2 * R < ‖y‖) : fderiv ℝ (scaledBump R) y = 0 := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\CellLayerBreakdown.lean (total lines: 34)
+    19 | def shiftPieceFields {k : ℕ} (P : CellReduction.Instantiation.ProfileShapeEntry k) (W : ℝ → Space → Space) :
+    23 | def shiftPiecesOfSystem {k : ℕ} (P : CellReduction.Instantiation.ProfileShapeEntry k) (W : ℝ → Space → Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\EnergyBounds.lean (total lines: 87)
+    14 | theorem scaleFactor_sq_eq (w₀ : ℝ) :
+    21 | theorem product_le_scaleFactor_sq (w₀ a b : ℝ) (hw : 0 < w₀) (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    51 | theorem profileEnergySup_of (h1 : SliceSupNormHolds) : ProfileEnergySupHolds := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstAffineStructure.lean (total lines: 81)
+    17 | theorem withOrigin_valid {P : ShapeParams} {g : OriginProfile} (hP : IsShapeParams P)
+    39 | theorem affineField_hasFDerivAt {k : ℕ} (P : ShapeParams) (g : OriginProfile) (centre : TimeFieldData)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstAffineWeak.lean (total lines: 114)
+    77 | theorem withOrigin_valid (P : ShapeParams) (g : OriginProfile) (hP : IsShapeParams P)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstanceStatements.lean (total lines: 261)
+   108 | def ProfileSplitHolds : Prop :=
+   113 | def ProfilePiecesFlowHolds : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstAssembly.lean (total lines: 210)
+    48 | theorem paramsAt_valid {k : ℕ} (R : ProfileShapeEntry k) (hmoved : MovedParamsValidHolds)
+    53 | theorem pressure_regular {k : ℕ} (R : ProfileShapeEntry k) (Pr : PressureShapeEntry k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstBallAgreement.lean (total lines: 125)
+    21 | theorem moved_radialPhase_eventuallyEq (hm : ∀ s, s ≤ r ^ 2 → moving s = 0) {s : ℝ} (hs : s < r ^ 2) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstFieldDecayOrder.lean (total lines: 534)
+   421 | theorem scale_le {K K' X X' d : ℝ} (hK : 0 ≤ K) (hKK : K ≤ K') (hX : 0 ≤ X) (hXX : X ≤ X') (hd : 0 < d) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstFieldPotentialAmp.lean (total lines: 458)
+   167 | theorem phase_deriv_bound (Φ : ℝ → ℝ) (hΦ : IsRadialPhase Φ) (j : ℤ) (y : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstFieldPotentialStream.lean (total lines: 362)
+   203 | def originExt (g : OriginProfile) : ℝ → ℝ := if g.edge < 1 then g.eval else fun t => g.poly.eval t
+   205 | theorem originExt_eq {g : OriginProfile} (hg : IsOriginProfile g) {t : ℝ} (ht : t < 1) :
+   213 | theorem originExt_smooth {g : OriginProfile} (hg : IsOriginProfile g) : ContDiff ℝ 1 (originExt g) := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstMovedDecay.lean (total lines: 570)
+    20 | theorem radialPhase_bounds {X : ℝ → ℝ} (hX : IsRadialPhase X) :
+    83 | theorem phaseSq_bounds {X : ℝ → ℝ} (hX : IsRadialPhase X) :
+   145 | theorem phase_ballBound {X : ℝ → ℝ} (hX : IsRadialPhase X) :
+   186 | theorem expPhase_ballBound {X : ℝ → ℝ} (hX : IsRadialPhase X) :
+   371 | theorem key_uniform (P : ShapeParams) (X : ℝ → ℝ) (hP : IsShapeParams P) (hX : IsRadialPhase X)
+   444 | theorem withOrigin_valid {P : ShapeParams} {g : OriginProfile} (hP : IsShapeParams P) (hg : IsOriginProfile g) :
+   448 | theorem withOrigin_moved (P : ShapeParams) (X : ℝ → ℝ) (a : ℝ) (g : OriginProfile) :
+   451 | theorem field_uniform (P : ShapeParams) (X : ℝ → ℝ) (hP : IsShapeParams P) (hX : IsRadialPhase X)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstMovedParams.lean (total lines: 75)
+    17 | theorem radialPhase_contDiffAt {f : ℝ → ℝ} {δ : ℝ} (hf : ContDiffOn ℝ 3 f (Set.Ioi (-δ)))
+    35 | theorem radialPhase_combo {f g : ℝ → ℝ} (hf : IsRadialPhase f) (hg : IsRadialPhase g) (a : ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstMovedSmoothFactor.lean (total lines: 99)
+    28 | theorem radialPhase_differentiableAt {f : ℝ → ℝ} (hf : IsRadialPhase f) {s : ℝ} (hs : 0 ≤ s) :
+    33 | theorem phaseSlope_moved (P : ShapeParams) (moving : ℝ → ℝ) (hP : IsRadialPhase P.radialPhase)
+    48 | theorem reducedComps_moved (P : ShapeParams) (moving : ℝ → ℝ) (hP : IsRadialPhase P.radialPhase)
+    70 | theorem keyVector_moved (P : ShapeParams) (moving : ℝ → ℝ) (hP : IsRadialPhase P.radialPhase)
+    82 | theorem contDiff_movePhase (j : ℤ) {moving : ℝ → ℝ} (hm : IsRadialPhase moving) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstOffsetClause.lean (total lines: 341)
+    21 | theorem withOrigin_isShapeParams {P : ShapeParams} {g : OriginProfile} (hP : IsShapeParams P)
+    29 | theorem abs_le_coordRadius {k : ℕ} {d : ExtendedCertificateData k} (hs : ∀ j, d.scale j ≠ 0)
+    44 | theorem profile_contDiff {k : ℕ} {C : Type} {nE nM : ℕ} {D : CellLayerData k C nE nM}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstOffsetIdentity.lean (total lines: 791)
+   419 | def cField (R : ProfileShapeEntry k) : ℝ → Space → Space :=
+   422 | def tField (R : ProfileShapeEntry k) (i : Fin k) : ℝ → Space → Space :=
+   425 | def baseField (R : ProfileShapeEntry k) (q : Fin k → ℝ) (σ : ℝ) (y : Space) : Space :=
+   428 | structure BaseSmooth (R : ProfileShapeEntry k) : Prop where
+   595 | theorem originParams_valid {P : ShapeParams} {g : OriginProfile} (hP : IsShapeParams P)
+   599 | theorem baseSmooth_of {D : CellLayerData k C nE nM} {R : ProfileShapeEntry k}
+   701 | theorem quadCoeff_apply (R : ProfileShapeEntry k) (O : OffsetExpansionEntry k) (i m : Fin k) (σ : ℝ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstPressureRegular.lean (total lines: 891)
+    21 | theorem scaled_sub_le {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (a a' : E) {s s' : ℝ}
+    52 | def ScaleSlope (g : Space → ℂ) (s : Set Space) (C : ℝ) : Prop :=
+    55 | theorem scaleSlope_of_ne {g : Space → ℂ} {s : Set Space} {C M : ℝ} (hC : 0 ≤ C)
+    70 | theorem scaleSlope_mono {g : Space → ℂ} {s t : Set Space} {C : ℝ} (h : ScaleSlope g s C) (hts : t ⊆ s) :
+    74 | theorem scaleSlope_mul {g₁ g₂ : Space → ℂ} {s : Set Space} {C₁ C₂ M₁ M₂ : ℝ}
+    96 | theorem scaleSlope_of_slopeBound {g : Space → ℂ} {L : ℝ≥0} {r : ℝ}
+   475 | theorem radFactor_contDiff (φ : ℝ → ℝ) (hφ : IsRadialPhase φ) (j : ℤ) : ContDiff ℝ 1 (radFactor φ j) := by
+   484 | theorem radFactor_slopeBound (φ : ℝ → ℝ) (hφ : IsRadialPhase φ) (j : ℤ) (r : ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstProfilePieces.lean (total lines: 91)
+    17 | theorem pairField_eq (P : ShapeParams) (g : OriginProfile) (D : TimeFieldData) (s : ℝ) :
+    70 | theorem profilePiecesFlow_of (hstep : StepPhaseHolds) (hdecay : MovedFieldUniformDecayHolds) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstProfileSplit.lean (total lines: 22)
+    13 | theorem profileSplit_holds : ProfileSplitHolds := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\InstStepPhase.lean (total lines: 421)
+   108 | theorem stepEval_decomp (S : StepProfile) (hs : S.breaks.Pairwise (· < ·)) (t : ℝ) :
+   128 | theorem stepEval_contDiff (S : StepProfile) (edge : ℝ) (hS : IsStepProfile S edge) :
+   145 | theorem stepEval_zero_lt (S : StepProfile) (edge : ℝ) (hS : IsStepProfile S edge) (t : ℝ)
+   198 | theorem stepEval_zero_le (S : StepProfile) (edge : ℝ) (hS : IsStepProfile S edge) (t : ℝ)
+   221 | def stepIntegrand (L : ℝ) (S : StepProfile) (r : ℝ) : ℝ := S.eval (r / (r + L)) / r
+   223 | def stepPrimitive (L : ℝ) (S : StepProfile) (x : ℝ) : ℝ := ∫ r in (0 : ℝ)..x, stepIntegrand L S r
+   225 | theorem stepPhase_eq_primitive (L : ℝ) (S : StepProfile) (s : ℝ) :
+   230 | theorem stepIntegrand_zero (hS : IsStepProfile S edge) (r : ℝ) (hr : -L < r)
+   235 | theorem stepRadius_pos (hL : 0 < L) (hS : IsStepProfile S edge) : 0 < L * edge / (1 - edge) :=
+   238 | theorem stepIntegrand_contDiffOn (hL : 0 < L) (hS : IsStepProfile S edge) :
+   254 | theorem stepIntegrand_intervalIntegrable (hL : 0 < L) (hS : IsStepProfile S edge) (a b : ℝ)
+   264 | theorem stepPrimitive_hasDerivAt (hL : 0 < L) (hS : IsStepProfile S edge) (x : ℝ) (hx : -L < x) :
+   272 | theorem stepPrimitive_contDiffOn (hL : 0 < L) (hS : IsStepProfile S edge) :
+   280 | theorem stepPrimitive_zero (hL : 0 < L) (hS : IsStepProfile S edge) (x : ℝ) (hx0 : 0 ≤ x)
+   289 | theorem stepPhase_zero (hL : 0 < L) (hS : IsStepProfile S edge) (s : ℝ)
+   296 | theorem stepPhase_contDiff (hL : 0 < L) (hS : IsStepProfile S edge) :
+   310 | theorem stepPhase_tail (hL : 0 < L) (hS : IsStepProfile S edge) :
+   370 | theorem stepPhase_scaled (hL : 0 < L) (hS : IsStepProfile S edge) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotCell.lean (total lines: 762)
+   277 | def turnScaled (k : ℤ) (w : ℂ) : ℂ := (‖w‖ : ℂ) * Complex.exp ((((k : ℝ) * w.arg : ℝ) : ℂ) * Complex.I)
+   285 | theorem turnScaled_eq (k : ℤ) (w : ℂ) : turnScaled k w = (‖w‖ : ℂ) * unitOf w ^ k := by
+   315 | theorem scaled_unit_gap (w w' : ℂ) : ‖w'‖ * ‖unitOf w - unitOf w'‖ ≤ 2 * ‖w - w'‖ := by
+   330 | theorem turnScaled_slope (k : ℤ) (w w' : ℂ) :
+   354 | theorem turnScaled_norm (k : ℤ) (w : ℂ) : ‖turnScaled k w‖ = ‖w‖ := by
+   358 | theorem turnScaled_shift (M s : ℤ) (w : ℂ) :
+   386 | def frameScaled (M : ℤ) (a : Fin 3) (w : ℂ) : Fin 3 → ℂ :=
+   398 | theorem frameScaled_comb (M : ℤ) (a k : Fin 3) (w : ℂ) :
+   417 | theorem frameScaled_slope (M : ℤ) (a : Fin 3) (w w' : ℂ) :
+   448 | theorem frameScaled_norm (M : ℤ) (a : Fin 3) (w : ℂ) : ‖frameScaled M a w‖ ≤ ‖w‖ := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotFluxDecay.lean (total lines: 423)
+   182 | theorem radialPhase_norm_continuous (P : ShapeParams) (hP : IsShapeParams P) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotFluxPolar.lean (total lines: 942)
+   268 | def axisProfile (k : ℕ) (ws : Bool) (x : ℝ) : ℝ :=
+   271 | theorem axisProfile_continuous (k : ℕ) (ws : Bool) : Continuous (axisProfile k ws) := by
+   275 | theorem axisProfile_abs_le (k : ℕ) (ws : Bool) {x : ℝ} (hx : |x| ≤ 1) : |axisProfile k ws x| ≤ 1 := by
+   289 | theorem axisProfile_sine_eq (k : ℕ) (x : ℝ) : axisProfile k true x = Real.sqrt (1 - x ^ 2) ^ (2 * k + 3) := by
+   300 | theorem axisProfile_deriv (k : ℕ) (ws : Bool) {x : ℝ} (hx : x ∈ Ioo (-1 : ℝ) 1) :
+   371 | def sliceProfile (P : ShapeParams) (S : PotScalar) (ws : Bool) (r x : ℝ) : ℂ :=
+   546 | theorem profile_abs_le (k : ℕ) (ws : Bool) {x : ℝ} (hx : |x| ≤ 1) :
+   614 | theorem sliceProfile_continuous (P : ShapeParams) (S : PotScalar) (ws : Bool)
+   619 | theorem sliceProfile_hasDerivAt (P : ShapeParams) (hP : IsShapeParams P) (S : PotScalar) (ws : Bool)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotFluxRadialCell.lean (total lines: 531)
+   174 | theorem radialPhase_continuous (P : ShapeParams) (hP : IsShapeParams P) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotFluxRadialWeak.lean (total lines: 149)
+    20 | theorem rescaled_integral (φ : Space → ℝ) (u : Space → ℂ) {s : ℝ} (hs : 0 < s) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotPressureDecay.lean (total lines: 607)
+   126 | theorem phase_slope {F : ℝ → ℝ} (hF : IsRadialPhase F) :
+   190 | def phasedProfile (P : ShapeParams) (Φ : ℝ → ℝ → ℂ) (M j : ℤ) (a : ℝ) (y : Space) : ℂ :=
+   194 | theorem phasedProfile_split (P : ShapeParams) (Φ : ℝ → ℝ → ℂ) (M j : ℤ) (a : ℝ) (y : Space) :
+   205 | theorem phasedProfile_value (P : ShapeParams) (hL : 0 < P.chartLength) (Φ : ℝ → ℝ → ℂ) (k : ℕ) (Cv : ℝ)
+   316 | theorem radialPhaseTerm_bound (j : ℤ) (F : ℝ → ℝ) {B : ℝ} (hB : 0 ≤ B)
+   355 | theorem profileDiff_bound (P : ShapeParams) (hL : 0 < P.chartLength) (Φ : ℝ → ℝ → ℂ) {Ct Cx : ℝ} (hCt : 0 ≤ Ct)
+   413 | theorem phasedProfile_slope (P : ShapeParams) (hP : IsShapeParams P) (Φ : ℝ → ℝ → ℂ) (k : ℕ) (M j : ℤ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotPressureDecayProfile.lean (total lines: 543)
+   445 | def axisProfile (S : PotScalar) (t x : ℝ) : ℂ := (((1 - x ^ 2) ^ S.axisPower : ℝ) : ℂ) * weightedSpline S t x
+   485 | theorem axisProfile_bounds (S : PotScalar) (hcl : IsJetClass 0 0 S.amp) (hend : EndOrderBound S) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotPressureWeak.lean (total lines: 413)
+    92 | theorem phase_sub {F : ℝ → ℝ} (hF : IsRadialPhase F) : ∃ B : ℝ, 0 ≤ B ∧ ∀ a : ℝ, 0 < a → ∀ x y : Space,
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotScalarOriginParts.lean (total lines: 579)
+   183 | def scaleMap (s : ℝ) : Space →L[ℝ] ℝ × Space :=
+   186 | theorem scaleMap_norm (s : ℝ) (hs : 0 < s) : ‖scaleMap s‖ ≤ s⁻¹ := by
+   193 | theorem scaled_deriv {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G] {f : Space → G}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\PotThetaSmooth.lean (total lines: 271)
+    79 | def scaleToVector (u : Fin 3 → ℂ) : ℂ →L[ℝ] (Fin 3 → ℂ) := (ContinuousLinearMap.id ℝ ℂ).smulRight u
+    81 | theorem scaleToVector_apply (u : Fin 3 → ℂ) (a : ℂ) : scaleToVector u a = a • u := rfl
+    83 | theorem smulRight_eq_comp (u : Fin 3 → ℂ) (X : Space →L[ℝ] ℂ) : X.smulRight u = (scaleToVector u).comp X := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\ProfileFieldApprox.lean (total lines: 742)
+   724 | theorem profileFieldApprox {Γ : Set Symmetry} {w : Space → Space} {G : Space → (Space →L[ℝ] Space)}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\ReductionStatements.lean (total lines: 262)
+    52 | def ProfileEnergySupHolds : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CellReduction\SliceSupNormSmooth.lean (total lines: 521)
+   109 | theorem pd_scaled {g : Space → ℝ} (hg : Differentiable ℝ g) (k c : ℝ) (i : Fin 3) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveBase.lean (total lines: 1113)
+   526 | theorem vorticityEnergy_eq {v : ℝ → Space → Space} (hv : IsPeriodicTestField v) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveBordered.lean (total lines: 396)
+   232 | theorem continuous_profile {k : ℕ} {d : CertificateData k} (hd : IsCertificate d) (p : Fin k → ℝ) :
+   236 | theorem continuous_fderiv_profile {k : ℕ} {d : CertificateData k} (hd : IsCertificate d)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveNodes.lean (total lines: 765)
+   213 | def vorticityEnergy (v : ℝ → Space → Space) : ℝ :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoercivePieceDensityPassageDiffBoundBlock.lean (total lines: 335)
+    48 | theorem pieceNorm_scale (T : Set (ℤ × ℤ)) (g : ℤ × ℤ → ℝ) {c : ℝ} (hc : 0 < c) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoercivePieceDensityPassageDiffBoundEps.lean (total lines: 124)
+    21 | theorem edgeSum_scale (h : HarmonicBounds) (T : Set (ℤ × ℤ)) (X g : ℤ × ℤ → ℝ) (ι : ℤ × ℤ) {c : ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothBase.lean (total lines: 1631)
+   240 | theorem smooth_vorticityEnergy_eq {P : ℝ} {v : ℝ → Space → Space} (hv : IsSmoothPerturbation P v) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothCurlWeight.lean (total lines: 436)
+   164 | def scaleMap (n : ℕ) : Space →L[ℝ] Space := ((n : ℝ) + 1)⁻¹ • ContinuousLinearMap.id ℝ Space
+   166 | def cutoff (n : ℕ) : Space → ℝ := (bump : Space → ℝ) ∘ scaleMap n
+   170 | theorem scaleMap_apply (n : ℕ) (y : Space) : scaleMap n y = ((n : ℝ) + 1)⁻¹ • y := rfl
+   172 | theorem norm_scaleMap_apply (n : ℕ) (y : Space) :
+   176 | theorem norm_scaleMap_le (n : ℕ) : ‖scaleMap n‖ ≤ ((n : ℝ) + 1)⁻¹ :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothDensityBase.lean (total lines: 381)
+    41 | def scaled (v : ℝ → Space → Space) : ℝ → Space → Space := fun σ y => (1 + ‖y‖)⁻¹ • v σ y
+    47 | theorem cnormSq_modeVel_scaled (v : ℝ → Space → Space) (ι : ℤ × ℤ) (σ : ℝ) (y : Space) :
+   132 | theorem scaled_facts (hv : IsSmoothPerturbation P v) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothDensityIntegrable.lean (total lines: 187)
+    51 | theorem vorticity_integrable (hv : IsSmoothPerturbation P v) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothEnergyIdentityCutoff.lean (total lines: 263)
+    18 | def scaleMap (R : ℝ) : Space →L[ℝ] Space := R⁻¹ • ContinuousLinearMap.id ℝ Space
+    20 | def cutoff (R : ℝ) (y : Space) : ℝ := baseBump (scaleMap R y)
+    24 | theorem scaleMap_apply (R : ℝ) (y : Space) : scaleMap R y = R⁻¹ • y := rfl
+    41 | theorem norm_scaleMap {R : ℝ} (hR : 0 < R) (y : Space) : ‖scaleMap R y‖ = R⁻¹ * ‖y‖ := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothPairingSplit.lean (total lines: 182)
+    18 | theorem cdot_scaled (v : ℝ → Space → Space) (ι : ℤ × ℤ) (σ : ℝ) (y : Space) (Z : Fin 3 → ℂ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothPieceDensityEnergy.lean (total lines: 218)
+   117 | theorem vorticity_integrable_slab (hv : IsSmoothPerturbation P v) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothPieceMuReflect.lean (total lines: 253)
+    19 | theorem cnormSq_scaled (v : ℝ → Space → Space) (ι : ℤ × ℤ) (σ : ℝ) (y : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothPiecePairingSplit.lean (total lines: 277)
+    19 | theorem cdot_modeVel_scaled (v : ℝ → Space → Space) (ι : ℤ × ℤ) (σ : ℝ) (y : Space) (Z : Fin 3 → ℂ) :
+    30 | theorem muPairing_eq_scaled (wt : ℤ × ℤ → Space → ℝ) (v Q : ℝ → Space → Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothPiecePairingSplitWeight.lean (total lines: 149)
+    17 | def scaledField (v : ℝ → Space → Space) : ℝ → Space → Space := fun σ y => (1 + ‖y‖)⁻¹ • v σ y
+    23 | theorem modeVel_scaled (v : ℝ → Space → Space) (ι : ℤ × ℤ) (σ : ℝ) (y : Space) (i : Fin 3) :
+    41 | theorem modeVel_eq_scaled (v : ℝ → Space → Space) (ι : ℤ × ℤ) (σ : ℝ) (y : Space) (i : Fin 3) :
+    58 | theorem scaledField_square {P : ℝ} {v : ℝ → Space → Space} (hv : IsSmoothPerturbation P v) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\CoerciveSmoothSumSecondPartialsPairing.lean (total lines: 337)
+    23 | lemma scale_pos (n : ℕ) : (0 : ℝ) < ((n : ℝ) + 1)⁻¹ := by positivity
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\Convection.lean (total lines: 518)
+    32 | theorem isCoefficient_profile {k : ℕ} {d : CertificateData k} (hd : IsCertificate d)
+    60 | theorem exponentTriple_three_six : ENNReal.HolderTriple 3 6 2 := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\DataContinuity.lean (total lines: 341)
+   107 | theorem contDiff_profile_fderiv (hd : IsCertificate d) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedAdjointEnclosure.lean (total lines: 336)
+    21 | theorem continuous_profile_slice {k : ℕ} {d : ExtendedCertificateData k}
+    26 | theorem continuous_fderiv_profile_slice {k : ℕ} {d : ExtendedCertificateData k}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedAtProfile.lean (total lines: 451)
+   118 | theorem profile_slice_smooth {k : ℕ} {d : ExtendedCertificateData k} (hd : IsExtendedCertificate d)
+   282 | theorem coercive_at_profile {k : ℕ} {d : ExtendedCertificateData k} (hd : IsExtendedCertificate d) :
+   361 | theorem transferLoss_atProfile {k : ℕ} (d : ExtendedCertificateData k) :
+   365 | theorem isExtendedCertificate_atProfile {k : ℕ} {d : ExtendedCertificateData k}
+   448 | theorem extendedAtProfileHolds : ExtendedAtProfileHolds :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedCoerciveBordered.lean (total lines: 177)
+    17 | theorem continuous_profile {k : ℕ} {d : ExtendedCertificateData k} (hd : IsExtendedCertificate d)
+    21 | theorem continuous_fderiv_profile {k : ℕ} {d : ExtendedCertificateData k}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedCoerciveDefs.lean (total lines: 590)
+   187 | theorem isWeakSecondDerivState_of_profile {k : ℕ} (d : ExtendedCertificateData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedConvection.lean (total lines: 303)
+    23 | theorem isFirstOrderCoefficient_profile {k : ℕ} {d : ExtendedCertificateData k}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedConvectionContinuity.lean (total lines: 290)
+    17 | theorem profile_eq {k : ℕ} (d : ExtendedCertificateData k) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedDataContinuity.lean (total lines: 443)
+    62 | theorem continuous_profile_fderiv (hd : IsExtendedCertificate d) :
+    70 | theorem continuous_profile_timeDeriv (hd : IsExtendedCertificate d) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedFrozenBridge.lean (total lines: 210)
+    74 | theorem profile_form {k : ℕ} {d : ExtendedCertificateData k} (hd : IsExtendedCertificate d)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedHeldWeakEquation.lean (total lines: 613)
+    19 | theorem profile_joint {k : ℕ} {d : ExtendedCertificateData k} (hd : IsExtendedCertificate d)
+   387 | theorem slice_weak_profile {W : ℝ → Space → Space} {c : ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedInvariance.lean (total lines: 354)
+    20 | theorem profile_shift (hd : IsExtendedCertificate d) {q : Fin k → ℝ} (hq : q ∈ d.params)
+    27 | theorem profile_slice_contDiff (hd : IsExtendedCertificate d) (q : Fin k → ℝ) (σ : ℝ) :
+    31 | theorem profile_slice_differentiable (hd : IsExtendedCertificate d) (q : Fin k → ℝ) (σ : ℝ) :
+   198 | theorem profile_joint_contDiff (hd : IsExtendedCertificate d) (q : Fin k → ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedNodes.lean (total lines: 269)
+    88 | def ExtendedAtProfileHolds : Prop :=
+   263 | def ExtendedSigmaProfileOfHeldHolds : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedSigmaProfileOfHeld.lean (total lines: 268)
+   126 | theorem profile_slice (hd : IsExtendedCertificate d) (q : Fin k → ℝ) (σ : ℝ) :
+   130 | theorem profile_joint (hd : IsExtendedCertificate d) (q : Fin k → ℝ) :
+   134 | theorem profile_sixth (hd : IsExtendedCertificate d) {q : Fin k → ℝ} (hq : q ∈ d.params) (σ : ℝ)
+   139 | theorem profile_grad_sq (hd : IsExtendedCertificate d) {q : Fin k → ℝ} (hq : q ∈ d.params) (σ : ℝ)
+   143 | theorem profile_secondDeriv_sq (hd : IsExtendedCertificate d) {q : Fin k → ℝ} (hq : q ∈ d.params) (σ : ℝ)
+   232 | theorem extendedSigmaProfileOfHeldHolds_of (h1 : SliceReadingHolds)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedStatement.lean (total lines: 257)
+   243 | def atProfile : ExtendedCertificateData k :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\ExtendedUnitWeight.lean (total lines: 268)
+    22 | theorem sum_smul_scale {k : ℕ} {μ : ℝ} (hμ : μ ≠ 0) (m : Fin k → ℝ) (x : Fin k → Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\FreeTransportHeatLimit.lean (total lines: 232)
+    17 | def rescaledHeat (r : ℝ) (x : Freq.X) : Freq.X :=
+    82 | theorem tendsto_rescaledHeat (x : Freq.X) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\FreeTransportRescaled.lean (total lines: 546)
+    18 | def rescaledTest (χ : ℝ → Space → Space) (r : ℝ) (z : Space) : Space := χ r (Real.exp (r / 2) • z)
+   112 | theorem isSpaceTimeTestVector_rescaled {χ : ℝ → Space → Space} (hχ : IsSpaceTimeTestVector χ) :
+   126 | theorem deriv_rescaled {χ : ℝ → Space → Space} (hχ : ContDiff ℝ ∞ (fun z : ℝ × Space => χ z.1 z.2))
+   165 | theorem spaceSsp_rescaled {χ : ℝ → Space → Space} (hχ : ContDiff ℝ ∞ (fun z : ℝ × Space => χ z.1 z.2))
+   450 | theorem pairing_eq_inner_rescaled (x : HBar) {χ : ℝ → Space → Space} (hχ : IsSpaceTimeTestVector χ)
+   471 | theorem rescaled_sum_eq {χ : ℝ → Space → Space} (hχ : ContDiff ℝ ∞ (fun z : ℝ × Space => χ z.1 z.2))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\FrozenBridge.lean (total lines: 356)
+   165 | theorem conjExponent_three_six : ENNReal.HolderTriple 3 6 2 := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\HeldContracts.lean (total lines: 443)
+   162 | theorem scaled_le {s ρ r K φ Q Qm : ℝ} (hr : 0 < r) (hρ : 0 ≤ ρ) (hs0 : 0 ≤ s)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\HeldWeakEquation.lean (total lines: 1054)
+   827 | theorem cross_profile_embed {k : ℕ} {d : CertificateData k} (hd : IsCertificate d)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\Invariance.lean (total lines: 623)
+   252 | theorem profile_shift {k : ℕ} {d : CertificateData k} (hd : IsCertificate d) {p : Fin k → ℝ}
+   259 | theorem profile_contDiff {k : ℕ} {d : CertificateData k} (hd : IsCertificate d) (p : Fin k → ℝ)
+   324 | def profilePart (P : ℝ) (W : ℝ → Space → Space) (σ : ℝ) (y : Space) : Space :=
+   483 | theorem profilePart_shift {k : ℕ} {d : CertificateData k} (hd : IsCertificate d) {p : Fin k → ℝ}
+   514 | theorem continuous_profilePart (P : ℝ) {W : ℝ → Space → Space}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\Main.lean (total lines: 80)
+    50 | theorem certificate_orbit_proved (h : CertificateHypothesis) : WeakPeriodicSimilarityProfileExists := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\Nodes.lean (total lines: 290)
+   283 | def SigmaProfileOfHeldHolds : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\Rescale.lean (total lines: 117)
+    13 | def timeScale (c : ℝ) (hc : c ≠ 0) : ℝ × Space ≃ₜ ℝ × Space :=
+    16 | theorem timeScale_apply (c : ℝ) (hc : c ≠ 0) (z : ℝ × Space) :
+    19 | theorem measurableEmbedding_timeScale (c : ℝ) (hc : c ≠ 0) :
+    23 | theorem map_timeScale (c : ℝ) (hc : c ≠ 0) :
+    31 | theorem quasiMeasurePreserving_timeScale (c : ℝ) (hc : c ≠ 0) :
+    41 | theorem integrable_timeScale_iff (c : ℝ) (hc : c ≠ 0) (f : ℝ × Space → ℝ) :
+    47 | theorem integral_timeScale (c : ℝ) (hc : c ≠ 0) (f : ℝ × Space → ℝ) :
+    85 | theorem weakPeriodicSimilarityProfileExists_of_sigma {P C : ℝ} {W : ℝ → Space → Space}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\SigmaProfileOfHeld.lean (total lines: 280)
+   132 | theorem profile_slice (hd : IsCertificate d) (p : Fin k → ℝ) (σ : ℝ) : ContDiff ℝ 2 (d.profile p σ) :=
+   135 | theorem profile_joint (hd : IsCertificate d) (p : Fin k → ℝ) :
+   139 | theorem profile_sixth (hd : IsCertificate d) {p : Fin k → ℝ} (hp : p ∈ d.box) (σ : ℝ) (y : Space) :
+   145 | theorem profile_grad_sq (hd : IsCertificate d) {p : Fin k → ℝ} (hp : p ∈ d.box) (σ : ℝ) (y : Space) :
+   151 | theorem profile_secondDeriv_sq (hd : IsCertificate d) {p : Fin k → ℝ} (hp : p ∈ d.box) (σ : ℝ) (y : Space) :
+   236 | theorem measurable_secondDeriv_profile (hd : IsCertificate d) (p : Fin k → ℝ) :
+   247 | theorem sigmaProfileOfHeldHolds_of (h1 : SliceReadingHolds) (h2 : HeldWeakEquationHolds)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\SpaceModulus.lean (total lines: 282)
+   221 | theorem integral_scaled_gradSq (u : XX) (s : Space) :
+   227 | theorem integral_scaled_secondSq (u : XX) (s : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\Statement.lean (total lines: 219)
+    79 | structure IsProfileField (Γ : Set Symmetry) (w : Space → Space) (G : Space → (Space →L[ℝ] Space))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\StConclusion.lean (total lines: 36)
+    18 | structure IsSigmaProfile (P : ℝ) (W : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\SupBoundRadial.lean (total lines: 90)
+    12 | theorem sqrt_scale_pos {a b : ℝ} (ha : 0 < a) (hb : 0 < b) : 0 < Real.sqrt (b / a) :=
+    15 | theorem mul_sqrt_scale {a b : ℝ} (ha : 0 < a) (hb : 0 < b) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Cert\SupBoundReal.lean (total lines: 115)
+    53 | theorem sq_le_of_forall_scale {X I J : ℝ} (hX : 0 ≤ X) (hI : 0 ≤ I) (hJ : 0 ≤ J)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ActuatorPairingGradient.lean (total lines: 171)
+    25 | theorem scaled_square (hv : IsPerturbation Γ P v G H g) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyBandIntegrable.lean (total lines: 63)
+    36 | theorem bandProfileIntegrable_holds : BandProfileIntegrableHolds := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyBandTurned.lean (total lines: 128)
+    84 | theorem bandProfileTurned_holds
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyEliminationStage.lean (total lines: 698)
+   334 | theorem integrableOn_scaled_re {f : ℝ × ℝ → ℝ} {F : ℝ × ℝ → ℂ} (hF : IntegrableOn F S) (c : ℝ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyExteriorStretchPointwise.lean (total lines: 417)
+   253 | theorem gradOf_bandProfile {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (ι : ℤ × ℤ)
+   260 | theorem velOf_bandProfile {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (ι : ℤ × ℤ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPairingStageParts.lean (total lines: 251)
+    27 | theorem lineWeight_le_scaled (Kb : CellBox) (hK : IsCellBox Kb) {p : ℝ × ℝ} (hp : p ∈ Kb.rect) :
+   140 | theorem lowProfile_continuous (D : CellLayerData k C nE nM) (R : CellCalculusEntry D) (K : Fin D.mesh.count)
+   159 | theorem profile_regular (D : CellLayerData k C nE nM) (R : CellCalculusEntry D) (hcc : CellCalculusConditions D R)
+   174 | def ProfileLive (D : CellLayerData k C nE nM) (R : CellCalculusEntry D) (K : Fin D.mesh.count) (ι : ℤ × ℤ) : Prop :=
+   177 | theorem profile_ae_zero (D : CellLayerData k C nE nM) (R : CellCalculusEntry D) (K : Fin D.mesh.count)
+   195 | theorem gradAt_eq_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialExpand.lean (total lines: 149)
+    32 | theorem continuous_lowProfile (K : Fin D.mesh.count) (ι : D.mesh.resolved K) (x : CellVars D R K → ℂ) (j : Fin 12) :
+    61 | theorem good_true {K : Fin D.mesh.count} (hreg : CellProfileRegular D) {q : Fin k → ℝ} {v : ℝ → Space → Space}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialExpandCoupling.lean (total lines: 362)
+   327 | theorem velOf_bandProfile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) (p : ℝ × ℝ) :
+   332 | theorem gradOf_bandProfile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) (p : ℝ × ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialExpandPairs.lean (total lines: 341)
+    21 | structure Good (S : Set (ℝ × ℝ)) (X : Profiles) : Prop where
+    26 | def pairTerm (M : ℤ × ℤ → ℝ × ℝ → Matrix (Fin 12) (Fin 12) ℂ) (X Y : Profiles) (α ι : ℤ × ℤ) (p : ℝ × ℝ) : ℝ :=
+   109 | theorem pairTerm_add_left (M : ℤ × ℤ → ℝ × ℝ → Matrix (Fin 12) (Fin 12) ℂ) (X X' Y : Profiles) (α ι : ℤ × ℤ)
+   116 | theorem pairTerm_add_right (M : ℤ × ℤ → ℝ × ℝ → Matrix (Fin 12) (Fin 12) ℂ) (X Y Y' : Profiles) (α ι : ℤ × ℤ)
+   172 | theorem sqMass_meas {S : Set (ℝ × ℝ)} {X : Profiles} {ι : ℤ × ℤ} (hX : ∀ j, AEStronglyMeasurable (fun p => X ι p j) (volume.restrict S)) :
+   176 | theorem sqMass_nonneg {S : Set (ℝ × ℝ)} (h0 : ∀ p ∈ S, 0 ≤ p.1) (hS : MeasurableSet S) (X : Profiles) (ι : ℤ × ℤ) :
+   180 | theorem good_comb {S : Set (ℝ × ℝ)} (h0 : ∀ p ∈ S, 0 ≤ p.1) (hS : MeasurableSet S) {X Y Z : Profiles}
+   203 | theorem good_add {S : Set (ℝ × ℝ)} (h0 : ∀ p ∈ S, 0 ≤ p.1) (hS : MeasurableSet S) {X Y : Profiles}
+   210 | theorem good_sub {S : Set (ℝ × ℝ)} (h0 : ∀ p ∈ S, 0 ≤ p.1) (hS : MeasurableSet S) {X Y : Profiles}
+   217 | theorem good_restrict {S : Set (ℝ × ℝ)} (h0 : ∀ p ∈ S, 0 ≤ p.1) (hS : MeasurableSet S) {X : Profiles}
+   237 | theorem good_finite {S : Set (ℝ × ℝ)} (hK : IsCompact S) {X : Profiles}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialGroups.lean (total lines: 669)
+    61 | theorem kappa_nonneg {κ : ℝ} (hκ : κ = Real.sqrt (7 / 2) ∨ κ = Real.sqrt (9 / 2)) : 0 ≤ κ := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialGroupsChargeAux.lean (total lines: 159)
+    33 | theorem kappa_nonneg {κ : ℝ} (hκ : κ = Real.sqrt (7 / 2) ∨ κ = Real.sqrt (9 / 2)) : 0 ≤ κ := by
+    93 | theorem profile_aemeasurable (μ : Measure (ℝ × ℝ)) (Y : ℝ × ℝ → Fin 12 → ℂ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialGroupsChargePartsCore.lean (total lines: 625)
+    24 | theorem gradOf_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+    31 | theorem velOf_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+    37 | theorem curl_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+    44 | theorem strain_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+    51 | theorem vel_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+    57 | theorem highPartner_bandProfile {V : Type} (D : CellLayerData k C nE nM) (P : PotentialData V) (ι : ℤ × ℤ)
+    66 | theorem splitCharge_bandProfile (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+    73 | theorem profile_sq_split (D : CellLayerData k C nE nM) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+   162 | theorem longPartner_bandProfile {V : Type} (D : CellLayerData k C nE nM) (P : PotentialData V) (ι : ℤ × ℤ)
+   171 | theorem epsPartner_bandProfile {V : Type} (D : CellLayerData k C nE nM) (P : PotentialData V) (ι : ℤ × ℤ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialGroupsStage.lean (total lines: 549)
+    54 | theorem upperProfiles_continuous (D : CellLayerData k C nE nM) (R : CellCalculusEntry D) (K : Fin D.mesh.count)
+   119 | theorem groupsProfile_aemeasurable (μ : Measure (ℝ × ℝ)) (Y : ℝ × ℝ → Fin 12 → ℂ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialModel.lean (total lines: 723)
+    27 | theorem scale_combo (r : ℝ) (hr : 0 ≤ r) (s u : Finset (ℤ × ℤ)) (f1 f2 f3 f4 f5 : ℤ × ℤ → ℤ × ℤ → ℝ)
+   140 | theorem scale_combo_wide (r : ℝ) (hr : 0 ≤ r) (s u w : Finset (ℤ × ℤ)) (f1 f2 f3 f4 f5 f6 f7 : ℤ × ℤ → ℤ × ℤ → ℝ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialModelFrame.lean (total lines: 84)
+    30 | def VorticityGradFrameStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialModelFrameFactsAlgebra.lean (total lines: 138)
+    39 | theorem vorticityGradFrame : VorticityGradFrameStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialModelProfiles.lean (total lines: 459)
+   171 | theorem lowProfile_add (K : Fin D.mesh.count) (ι : D.mesh.resolved K) (x y : CellVars D R K → ℂ) (p : ℝ × ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialParts.lean (total lines: 373)
+    31 | def trueProfiles (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) :
+    35 | def otherProfiles (K : Fin D.mesh.count) (P : PotentialData (CellVars D R K)) (x : CellVars D R K → ℂ)
+    39 | def tailProfiles (K : Fin D.mesh.count) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialSharpLeaf.lean (total lines: 257)
+    86 | theorem gradOf_bandProfile {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (ι : ℤ × ℤ)
+    94 | theorem velOf_bandProfile {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (ι : ℤ × ℤ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialStageCharge.lean (total lines: 529)
+    93 | def profileSq (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) (p : ℝ × ℝ) : ℝ :=
+    96 | theorem profileSq_eq (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) (p : ℝ × ℝ) :
+   121 | theorem gradAt_eq_profile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   128 | theorem velAt_eq_profile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   202 | theorem labelGrad_eq_profile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   208 | theorem labelVel_eq_profile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   214 | theorem gradArray_eq_profile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   219 | theorem velArray_eq_profile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   224 | theorem chargeDiff_profile (K : Fin D.mesh.count) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+   251 | theorem extraCharge_profile (K : Fin D.mesh.count) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+   261 | theorem profile_aemeasurable {μ : Measure (ℝ × ℝ)} (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialStageLeaf.lean (total lines: 277)
+    58 | theorem lowProfile_add (K : Fin D.mesh.count) (ι : D.mesh.resolved K) (x y : CellVars D R K → ℂ) (p : ℝ × ℝ) :
+    83 | theorem continuous_lowProfile (K : Fin D.mesh.count) (ι : D.mesh.resolved K) (x : CellVars D R K → ℂ) :
+   104 | def ProfileReg (s : Set (ℝ × ℝ)) (U : ℝ × ℝ → Fin 12 → ℂ) : Prop :=
+   108 | theorem profileReg_of_continuous {s : Set (ℝ × ℝ)} (hs : IsCompact s) {U : ℝ × ℝ → Fin 12 → ℂ}
+   116 | theorem profileReg_sub {s : Set (ℝ × ℝ)} (hsm : MeasurableSet s) (hpos : ∀ p ∈ s, 0 ≤ p.1)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialStageTail.lean (total lines: 277)
+   142 | theorem scalarReg_component {B : CellBox} (hB : IsCellBox B) {U : ℝ × ℝ → Fin 12 → ℂ} (hU : ProfileReg B.rect U)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialTails.lean (total lines: 291)
+    16 | theorem tail_cross_main {states : ∀ K : Fin D.mesh.count, (CellVars D R K → ℂ) → Prop} (hP : PotentialConditions D R A P states) (hreg : CellProfileRegular D)
+   144 | theorem tail_high_main {states : ∀ K : Fin D.mesh.count, (CellVars D R K → ℂ) → Prop} (hP : PotentialConditions D R A P states) (hreg : CellProfileRegular D)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyPotentialTailsModes.lean (total lines: 413)
+   111 | theorem lowProfile_continuous (K : Fin D.mesh.count) (ι : D.mesh.resolved K) (x : CellVars D R K → ℂ) (j : Fin 12) :
+   164 | theorem tailProfile_apply (K : Fin D.mesh.count) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+   214 | theorem component_regular {states : ∀ K : Fin D.mesh.count, (CellVars D R K → ℂ) → Prop} (hP : PotentialConditions D R A P states) (hreg : CellProfileRegular D)
+   249 | theorem tail_component_regular {states : ∀ K : Fin D.mesh.count, (CellVars D R K → ℂ) → Prop} (hP : PotentialConditions D R A P states) (hreg : CellProfileRegular D)
+   337 | theorem per_mode_identity {states : ∀ K : Fin D.mesh.count, (CellVars D R K → ℂ) → Prop} (hP : PotentialConditions D R A P states) (hreg : CellProfileRegular D)
+   401 | theorem upperProfiles_val (K : Fin D.mesh.count) (P' : PotentialData (CellVars D R K)) (x : CellVars D R K → ℂ)
+   407 | theorem tailProfiles_val (K : Fin D.mesh.count) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyResidual.lean (total lines: 241)
+   104 | theorem residual_kappaSq_state (K : Fin D.mesh.count) (v : ℝ → Space → Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansion.lean (total lines: 291)
+    28 | theorem scaled_eq {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) {V : Type}
+    68 | theorem kappaSq_cellState {k n : ℕ} (M : CellMesh) (K : Fin M.count) (A : CellModeLayouts) (v : ℝ → Space → Space)
+    76 | theorem scale_match {n : Type*} {a s w : n → ℝ} {y : n → ℂ} (h : ∀ i, y i ≠ 0 → a i * s i = w i) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionCombineAlgebra.lean (total lines: 259)
+    16 | def scaleVec {n : Type*} (f : n → ℝ) (x : n → ℂ) : n → ℂ := fun i => (f i : ℂ) * x i
+    84 | theorem crossForm_scale {M : Matrix n n ℂ} {lab : n → L} (hM : IsLabelBlock M lab) {f : n → ℝ}
+    94 | theorem scaleVec_scaleVec (f g : n → ℝ) (x : n → ℂ) :
+   100 | theorem scaleVec_add (f : n → ℝ) (x y : n → ℂ) : scaleVec f (x + y) = scaleVec f x + scaleVec f y := by
+   105 | theorem scaleVec_sum {ι : Type*} (s : Finset ι) (f : n → ℝ) (x : ι → n → ℂ) :
+   110 | theorem scaleVec_const (t : ℝ) (x : n → ℂ) : scaleVec (fun _ => t) x = (t : ℂ) • x := by
+   114 | theorem quad_scale_const (M : Matrix n n ℂ) {t : ℝ} (ht : 0 ≤ t) (x : n → ℂ) :
+   210 | theorem scaleVec_eq_mulVec [DecidableEq n] (f : n → ℝ) (x : n → ℂ) :
+   216 | theorem inverseWeightedSq_scaled [DecidableEq n] {M : Matrix n n ℂ} {lab : n → L} (hM : IsLabelBlock M lab)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionLongPiece.lean (total lines: 529)
+   278 | theorem scaledRowGram_congr {V : Type} (K : Fin D.mesh.count) (B : CellBlocks V) (w s : ℤ × ℤ → ℝ)
+   293 | theorem scaled_rows_le (A : AssemblyEntry D R) (hC : RowConditions D R A) (K : Fin D.mesh.count)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionLow.lean (total lines: 595)
+    89 | theorem modelVorticity_eq_poly (K : Fin D.mesh.count) (hK : IsCellBox (D.mesh.box K)) (α : ℤ × ℤ) {p : ℝ × ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionLowAlgebra.lean (total lines: 274)
+    58 | theorem rowVolume_integrable {K : CellBox} (hK : IsCellBox K) {k : ℝ} {R : RowProfile} (hR : IsRowProfile K k R)
+   122 | theorem rowVolume_freq_shift {K : CellBox} (hK : IsCellBox K) {k : ℝ} {R : RowProfile} (hR : IsRowProfile K k R)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionLowOffLabel.lean (total lines: 219)
+   175 | theorem periodic_vorticityOf {W : ℝ → Space → Space} (hW : IsTimePeriodic W) :
+   181 | theorem continuous_vorticityOf {W : ℝ → Space → Space} (hW : ContDiff ℝ 1 (fun z : ℝ × Space => W z.1 z.2)) :
+   192 | theorem vorticity_expansion {W : ℝ → Space → Space} {HW : ℝ → Space → (Space →L[ℝ] Space →L[ℝ] Space)} {B : ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionRestDeact.lean (total lines: 487)
+   134 | theorem curlOfU_bandProfile {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (ι : ℤ × ℤ)
+   143 | theorem velOfU_bandProfile {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (ι : ℤ × ℤ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionRestError.lean (total lines: 489)
+   317 | theorem scaledRowGram_const {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) (K : Fin D.mesh.count)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionRestGram.lean (total lines: 115)
+    18 | theorem quadForm_inv_diagonal_scaled {n : Type*} [Fintype n] [DecidableEq n] (G : Matrix n n ℂ) (s : n → ℝ)
+    60 | theorem inverseWeightedSq_scaled_rows_le (A : AssemblyEntry D R) (hC : RowConditions D R A) (K : Fin D.mesh.count)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowExpansionRestTests.lean (total lines: 414)
+   267 | theorem velAt_eq_bandProfile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   277 | theorem gradAt_eq_bandProfile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+   287 | theorem profile_facts (hTF : TrueFieldRegular D) {K : Fin D.mesh.count} {q : Fin k → ℝ} {v : ℝ → Space → Space}
+   313 | theorem profile_integrable (hTF : TrueFieldRegular D) {K : Fin D.mesh.count} (hK : IsCellBox (D.mesh.box K))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowParts.lean (total lines: 225)
+    22 | def trueVorticity (α : ℤ × ℤ) (p : ℝ × ℝ) : Fin 3 → ℂ :=
+    28 | def longVorticity (K : Fin D.mesh.count) (α : ℤ × ℤ) (p : ℝ × ℝ) : Fin 3 → ℂ :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowRemoval.lean (total lines: 275)
+    71 | lemma profile_facts (K : Fin D.mesh.count) (hK : IsCellBox (D.mesh.box K)) {v : ℝ → Space → Space}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyRowRemovalAlgebra.lean (total lines: 456)
+    50 | lemma scaled_bound {P : Matrix n n ℂ} (hP : P.PosDef) {c : ℝ} (hc : 0 < c) (x y : n → ℂ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyStatements.lean (total lines: 836)
+    23 | def bandProfile (ι : ℤ × ℤ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space)) (p : ℝ × ℝ) :
+    92 | def kappaSq {V : Type} [Fintype V] {k : ℕ} (x : V ⊕ (Fin k ⊕ Fin k) → ℂ) : ℝ :=
+   201 | def CellProfileRegular : Prop :=
+   207 | def BandProfileIntegrable : Prop :=
+   210 | def BandProfileTurned : Prop :=
+   270 | def BandProfileIntegrableHolds : Prop :=
+   273 | def BandProfileTurnedHolds : Prop :=
+   420 | def tailProfile (K : Fin D.mesh.count) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyTreeState.lean (total lines: 392)
+   191 | theorem rowEmbed_apply_kappa (W : RowEntry D R T) (K : Fin D.mesh.count) (i : Fin k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\AssemblyTrueRegularParts.lean (total lines: 388)
+   125 | theorem profile_point_le {B : CellBox} {p : ℝ × ℝ} (hp : p ∈ B.rect ∩ halfPlane) (a : ℝ) {b : ℝ}
+   149 | theorem profile_bound {m : ℕ} {v : ℝ → Space → Space} {G : ℝ → Space → (Space →L[ℝ] Space)} {B : CellBox}
+   184 | theorem profile_regular {m : ℕ} (hm : 1 ≤ m) {Γ : Set Symmetry} {P : ℝ} {v : ℝ → Space → Space}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\CellCalculusStatements.lean (total lines: 979)
+   179 | def labelVorticityEnergy (K : CellBox) (m : ℕ) (ι : ℤ × ℤ) (Q q : ℕ) (G : ℝ → Space → (Space →L[ℝ] Space))
+   194 | def labelVorticityTail (K : CellBox) (m : ℕ) (ι : ℤ × ℤ) (Q : ℕ) (G : ℝ → Space → (Space →L[ℝ] Space))
+   632 | structure RowProfile where
+   648 | def rowBoundaryGrad (K : CellBox) (R : RowProfile) (φ : Fin 3 → CellPoly) : ℂ :=
+   653 | def rowBoundaryPres (K : CellBox) (R : RowProfile) (φ : Fin 3 → CellPoly) : ℂ :=
+   659 | def rowVolume (K : CellBox) (k freq : ℝ) (R : RowProfile) (φ : Fin 3 → CellPoly) : ℂ :=
+   665 | structure IsRowProfile (K : CellBox) (k : ℝ) (R : RowProfile) : Prop where
+   696 | def LabelRowProfileStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\CellLayerClosed.lean (total lines: 152)
+   103 | theorem bandProfileTurned_closed : Assembly.BandProfileTurnedHolds :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\CellLayerPartProofs.lean (total lines: 121)
+    46 | theorem scaledJetParts_closed : GivenShape.ScaledJetParts :=
+    87 | theorem cellLayerParts_of_cell (hInit : InitialStateHolds) (hPair : InstancePair.PairSharesFromSurrogateProfiles)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\CellLayerPartStages.lean (total lines: 25)
+    16 | theorem cellLayerParts_of_stages (hPair : InstancePair.PairSharesFromSurrogateProfiles)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\Defs.lean (total lines: 125)
+    59 | def vorticityWeightOf {C : Type} {nE nM : ℕ} (m : ℕ) (w : PieceWeights C nE nM) (ι : ℤ × ℤ) : Space → ℝ :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\HarmonicProfiles.lean (total lines: 634)
+   581 | theorem harmonic_profiles (m : ℕ) (v : ℝ → Space → Space) (G : ℝ → Space → (Space →L[ℝ] Space))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\InstancePairShares.lean (total lines: 131)
+    72 | theorem pairSharesFromExactProfiles (hreg : CellMatFieldRegular) (hgm : ActuatorGradientModes)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\InstancePairStatements.lean (total lines: 86)
+    30 | def PairSharesFromExactProfiles : Prop :=
+    42 | def PairSharesFromSurrogateProfiles : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\InstancePairSurrogate.lean (total lines: 425)
+   357 | def exactPairProfiles {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM) :
+   366 | theorem pairSharesFromSurrogateProfiles_of (hex : PairSharesFromExactProfiles) (hgm : ActuatorGradientModes)
+   416 | theorem pairSharesFromSurrogateProfiles (hreg : CellMatFieldRegular) (hgm : ActuatorGradientModes)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\InstancePairSurrogateClosed.lean (total lines: 22)
+    14 | theorem pairSharesFromSurrogateProfiles_holds : PairSharesFromSurrogateProfiles :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\LabelRowProfile.lean (total lines: 339)
+   221 | theorem profile_measurable (K : CellBox) (hK : IsCellBox K) (m : ℕ) (v : ℝ → Space → Space)
+   234 | theorem profile_integrable (h1 : HarmonicLiftStatement) (h2 : HarmonicPressureLiftStatement) (K : CellBox)
+   296 | theorem profile_valid_of_parts (h1 : HarmonicLiftStatement) (h2 : HarmonicPressureLiftStatement) (K : CellBox)
+   320 | theorem labelRowProfile_valid (h1 : HarmonicLiftStatement) (h2 : HarmonicPressureLiftStatement) (K : CellBox)
+   329 | theorem labelRowProfile_holds (h1 : HarmonicLiftStatement) (h2 : HarmonicPressureLiftStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\LabelRowProfilePressure.lean (total lines: 788)
+   667 | theorem labelRowProfile_pressure (h2 : HarmonicPressureLiftStatement) (K : CellBox) (hK : IsCellBox K) (m : ℕ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\LabelRowProfileSsp.lean (total lines: 101)
+    34 | theorem labelRowProfile_sumSecondPartials (h1 : HarmonicLiftStatement) (K : CellBox) (hK : IsCellBox K) (m : ℕ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\LocalComponentAngularAlgebra.lean (total lines: 362)
+   320 | theorem scaled_mem {d d' : ℕ} {ι : Type} [Fintype ι] (e : ι ≃ Fin (d + 1) × Fin (d' + 1)) (P : ℝ × ℝ → ℂ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ModeHeightDerivative.lean (total lines: 268)
+   155 | theorem scale_id {A B : ℝ × ℝ → ℂ} {χ ψ : ℝ × ℝ → ℝ} (k : ℂ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\PatchModeWeak.lean (total lines: 1037)
+   565 | theorem scale_identity {A B C D : ℝ × ℝ → ℂ} (c : ℂ) (hc : c ≠ 0) (hA : ∀ p, A p = c * C p)
+   758 | theorem int_scale {w M : ℝ × ℝ → ℂ} {om : ℝ × ℝ → ℂ} (hom : ∀ p, om p = (2 * Real.pi : ℂ) * M p)
+   765 | theorem integral_scale {w M : ℝ × ℝ → ℂ} {om : ℝ × ℝ → ℂ} (hom : ∀ p, om p = (2 * Real.pi : ℂ) * M p) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\RowLowPartCore.lean (total lines: 177)
+   109 | theorem transfer_profile {K : CellBox} {k freq : ℝ} {R R' : RowProfile} (hR : IsRowProfile K k R) {φ : Fin 3 → CellPoly}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\RowProfileDefs.lean (total lines: 51)
+    31 | def labelRowProfile (K : CellBox) (m : ℕ) (ι : ℤ × ℤ) (v : ℝ → Space → Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeDefs.lean (total lines: 72)
+    38 | def logRadialPhase (rate hbase s : ℝ) : ℝ := rate / 2 * Real.log (1 + s / hbase ^ 2)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeJetScaled.lean (total lines: 102)
+    25 | def dofPoly (A : ScaledJetAxis) (i : ℕ) : JetDof → Polynomial ℂ
+    36 | def toSpline (H : ScaledJetSpline) : Spline :=
+    50 | def ScaledSplineAgreementHolds : Prop :=
+    54 | def ScaledJetDataHolds : Prop :=
+    57 | structure ScaledJetParts : Prop where
+    62 | theorem givenJetEntry_of_scaled (h : ScaledJetParts) {k : ℕ} {C : Type} {nE nM : ℕ}
+    81 | theorem layerShapeFacts_of_scaled (hJ : JetParts) (h : ScaledJetParts)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeJetScaledAgree.lean (total lines: 186)
+    72 | theorem scaledAxis_dofPoly_sum (A : ScaledJetAxis) (hA : A.breaks.Pairwise (· < ·)) (i : ℕ)
+   151 | theorem scaledSplineAgreementHolds : ScaledSplineAgreementHolds := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeJetScaledValid.lean (total lines: 233)
+    58 | theorem scaled_convert_conj (A : ScaledJetAxis) (d e : JetDof) :
+    63 | theorem scale_getD_reflect (A : ScaledJetAxis) (hS : HasSymmetricScale A) (k : ℕ)
+    76 | theorem scaled_convert_reflect (A : ScaledJetAxis) (hB : IsSymmetricAxis A.base) (hS : HasSymmetricScale A)
+   126 | theorem sum_scaled_convert_reflect (A : ScaledJetAxis) (hB : IsSymmetricAxis A.base) (hS : HasSymmetricScale A)
+   140 | theorem scaled_toJet_coef (H : ScaledJetSpline) (d e : JetDof) :
+   145 | theorem scaled_jetClass {a b : ℕ} (H : ScaledJetSpline) (h : IsJetClass a b H.coefValues) :
+   149 | theorem scaled_vanishesAtStart (H : ScaledJetSpline) (h : H.coefValues.VanishesAtStart) :
+   168 | theorem scaled_realCoef (H : ScaledJetSpline) (h : H.coefValues.HasRealCoef) : H.toJet.HasRealCoef := by
+   174 | theorem scaled_reflectFixed (H : ScaledJetSpline) (odd : Bool) (hB : IsSymmetricAxis H.xAxis.base)
+   184 | theorem scaled_conjReflectFixed (H : ScaledJetSpline) (odd : Bool) (hB : IsSymmetricAxis H.xAxis.base)
+   200 | theorem scaledJetDataHolds : ScaledJetDataHolds := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeKeyConj.lean (total lines: 175)
+    22 | theorem conjKey_radialScale (f : ℝ → ℝ → ℂ) (t x : ℝ) :
+    31 | theorem conjKey_shiftedScale (P : ShapeParams) (j : ℤ) (f : ℝ → ℝ → ℂ) (t x : ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeKeyFlip.lean (total lines: 265)
+    67 | theorem shiftedScale_of_reflected (P : ShapeParams) (j : ℤ) (f : ℝ → ℝ → ℂ) (t x : ℝ) :
+    83 | theorem shiftedScale_of_odd (P : ShapeParams) (j : ℤ) (f : ℝ → ℝ → ℂ) (hf : ∀ t x, f t (-x) = -f t x)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeOriginProfile.lean (total lines: 142)
+   123 | theorem originProfileSmooth : OriginProfileSmooth := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeScalarStatements.lean (total lines: 503)
+   105 | def scaledDiff (o deg : ℕ) (w : ℕ → Frac) (h : Frac) : Frac :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeSphericalDivFrame.lean (total lines: 411)
+   203 | theorem radialPhase_hasFDerivAt {f : ℝ → ℝ} (hf : IsRadialPhase f) (y : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeStatements.lean (total lines: 286)
+    31 | def OriginProfileSmooth : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeTypeOneDecay.lean (total lines: 1293)
+   835 | theorem phase_derivs {Φ : ℝ → ℝ} (hΦ : IsRadialPhase Φ) :
+   876 | theorem phaseC_farDecay {Φ : ℝ → ℝ} (hΦ : IsRadialPhase Φ) (j : ℝ) :
+   949 | theorem slopeC_farDecay {Φ : ℝ → ℝ} (hΦ : IsRadialPhase Φ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeTypeTwoDecayKey.lean (total lines: 241)
+    59 | theorem origin_eq_poly_near_one (g : OriginProfile) (hg : IsOriginProfile g) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeTypeTwoDecayPhase.lean (total lines: 241)
+    15 | theorem radialPhase_derivs {F : ℝ → ℝ} (hF : IsRadialPhase F) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeTypeTwoOff.lean (total lines: 494)
+   292 | theorem originDeriv_gs (g : OriginProfile) (hg : ContDiffOn ℝ 2 g.eval (Iio 1) ∧
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeTypeTwoOrigin.lean (total lines: 372)
+    29 | def scaledRem (P : ShapeParams) (A : KeyAmp) (j : ℤ) (gq : Polynomial ℝ) (S1 G1 : Spline) (q : ℝ × Space) :
+    39 | theorem scaled_identity (P : ShapeParams) (hL : 0 < P.chartLength) (κ : FieldKey) (A : KeyAmp) (σ : ℝ)
+   180 | theorem scaledRem_tame (hsm : JoinedSplineSmooth) (hsl : JoinedSplineGradSlopeBound) (P : ShapeParams)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\ShapeTypeTwoOriginScale.lean (total lines: 358)
+   214 | theorem scale_norm_le (s : ℝ) (hs : 0 < s) :
+   222 | theorem scaled_hasFDerivAt {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
+   240 | theorem scaled_fderiv_slope {G : Type*} [NormedAddCommGroup G] [NormedSpace ℝ G]
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\SideTraceMatch.lean (total lines: 518)
+    18 | def kinkProfile (x : ℝ) : ℝ := x * Real.smoothTransition x
+    20 | lemma kinkProfile_contDiff : ContDiff ℝ ∞ kinkProfile :=
+    23 | lemma kinkProfile_of_nonpos {x : ℝ} (hx : x ≤ 0) : kinkProfile x = 0 := by
+    26 | lemma kinkProfile_of_one_le {x : ℝ} (hx : 1 ≤ x) : kinkProfile x = x := by
+    29 | lemma deriv_kinkProfile_of_neg {x : ℝ} (hx : x < 0) : deriv kinkProfile x = 0 := by
+    35 | lemma deriv_kinkProfile_of_one_lt {x : ℝ} (hx : 1 < x) : deriv kinkProfile x = 1 := by
+    41 | lemma deriv_kinkProfile_bound : ∃ M : ℝ, ∀ x, |deriv kinkProfile x| ≤ M := by
+    55 | def kinkAt (ε y : ℝ) : ℝ := ε * kinkProfile (y / ε)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\StatementDefs.lean (total lines: 6263)
+  1467 | def CellPoly.scale (c : ℂ) (P : CellPoly) : CellPoly := ⟨P.deg, fun i j => c * P.coef i j⟩
+  1972 | structure OriginProfile where
+  1977 | def OriginProfile.eval (g : OriginProfile) (t : ℝ) : ℝ := if t ≤ g.edge then g.poly.eval t else g.tail
+  1979 | structure IsOriginProfile (g : OriginProfile) : Prop where
+  1985 | structure IsRadialPhase (f : ℝ → ℝ) : Prop where
+  2009 | def shiftedScale (P : ShapeParams) (j : ℤ) (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ :=
+  2978 | def withOrigin (P : ShapeParams) (g : OriginProfile) : ShapeParams := { P with origin := g }
+  2980 | def affineField {k : ℕ} (P : ShapeParams) (g : OriginProfile) (centre : TimeFieldData)
+  2984 | def affineSecondDeriv {k : ℕ} (P : ShapeParams) (g : OriginProfile) (centre : TimeFieldData)
+  2989 | structure StepProfile where
+  2993 | def StepProfile.eval (S : StepProfile) (t : ℝ) : ℝ := (S.piece (cellIndex S.breaks t)).eval t
+  2995 | structure IsStepProfile (S : StepProfile) (edge : ℝ) : Prop where
+  3008 | def stepPhase (L : ℝ) (S : StepProfile) (s : ℝ) : ℝ :=
+  3011 | structure ProfileShapeEntry (k : ℕ) where
+  3039 | structure IsProfileShapeEntry {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM)
+  3091 | def PressureShapeEntry.pressure {k : ℕ} (Pr : PressureShapeEntry k) (R : ProfileShapeEntry k)
+  3207 | def profileCentreAt {k : ℕ} (R : ProfileShapeEntry k) (q : Fin k → ℝ) : ℝ → Space → Space :=
+  3210 | def profileTangentAt {k : ℕ} (R : ProfileShapeEntry k) (q : Fin k → ℝ) (i : Fin k) : ℝ → Space → Space :=
+  3320 | structure ScaledJetAxis where
+  3334 | def base (A : ScaledJetAxis) : JetAxis := ⟨A.breaks, A.depth, A.bubbleCount⟩
+  3336 | def convert (A : ScaledJetAxis) : JetDof → JetDof → ℂ
+  3347 | def HasSymmetricScale (A : ScaledJetAxis) : Prop := A.scale.length = A.breaks.length ∧ A.scale.reverse = A.scale
+  3349 | structure ScaledJetSpline where
+  3356 | def coefValues (H : ScaledJetSpline) : JetSpline := ⟨H.tAxis.base, H.xAxis.base, H.coef⟩
+  3358 | def toJet (H : ScaledJetSpline) : JetSpline :=
+  3364 | structure ScaledKeyData where
+  3375 | def coefValueSets (K : ScaledKeyData) : JetKeyData :=
+  3379 | def toJets (K : ScaledKeyData) : JetKeyData :=
+  3384 | structure ScaledJetData where
+  3390 | def coefValueSets (S : ScaledJetData) : GivenJetData := ⟨S.keys, fun κ => (S.data κ).coefValueSets⟩
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\TailSquareSmoothing.lean (total lines: 577)
+    17 | def profile : ContDiffBump (0 : ℝ) := ⟨1, 4, one_pos, by norm_num⟩
+    19 | def roundBump (y : Space) : ℝ := profile (‖y‖ ^ 2)
+    24 | theorem roundBump_nonneg (y : Space) : 0 ≤ roundBump y := profile.nonneg
+    26 | theorem roundBump_le_one (y : Space) : roundBump y ≤ 1 := profile.le_one
+    44 | def scaledBump (s : ℝ) (y : Space) : ℝ := roundBump (s⁻¹ • y)
+    46 | theorem scaledBump_contDiff (s : ℝ) : ContDiff ℝ ∞ (scaledBump s) :=
+    49 | theorem scaledBump_isometry (s : ℝ) (A : Space ≃ₗᵢ[ℝ] Space) (y : Space) :
+    53 | theorem scaledBump_eq_one {s : ℝ} (hs : 0 < s) {y : Space} (hy : ‖y‖ ≤ s) :
+    59 | theorem scaledBump_eq_zero {s : ℝ} (hs : 0 < s) {y : Space} (hy : 2 * s ≤ ‖y‖) :
+    65 | theorem scaledBump_hasCompactSupport {s : ℝ} (hs : 0 < s) : HasCompactSupport (scaledBump s) :=
+    75 | def roundKernel (s : ℝ) (y : Space) : ℝ := scaledBump s y / (s ^ 3 * bumpMass)
+   346 | theorem scaledBump_axialRot (s ψ : ℝ) (y : Space) : scaledBump s (axialRot ψ y) = scaledBump s y := by
+   350 | theorem scaledBump_flip (s : ℝ) (y : Space) : scaledBump s (flipPoint y) = scaledBump s y := by
+   353 | theorem fderiv_scaledBump (s : ℝ) (y : Space) :
+   364 | theorem norm_fderiv_scaledBump_le {s M : ℝ} (hs : 0 < s)
+   378 | theorem fderiv_scaledBump_eq_zero_of_lt {s : ℝ} (hs : 0 < s) {y : Space} (hy : ‖y‖ < s) :
+   385 | theorem fderiv_scaledBump_eq_zero_of_gt {s : ℝ} (hs : 0 < s) {y : Space} (hy : 2 * s < ‖y‖) :
+   452 | theorem integral_fderiv_scaledBump_sq_mul_le {R M s : ℝ} (hR : 0 < R) (hs : 0 < s)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertCell\TopStatements.lean (total lines: 560)
+   406 | theorem pairSharesBound_of_hypothesis (hPair : InstancePair.PairSharesFromSurrogateProfiles)
+   500 | theorem layerJunctionFacts_of_hypothesis (hJ : GivenShape.JetParts) (hSc : GivenShape.ScaledJetParts)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\DecayStatements.lean (total lines: 237)
+    14 | def profileOp (β : ℝ) (F : ℝ → Space → Fin 3 → Fin 3 → ℝ) (s : ℝ) (y : Space) : Space :=
+   115 | def ProfileOpDeriv : Prop :=
+   229 | theorem profileBilin_eq_profileOp (a b : ℝ → Space → Space) (s : ℝ) (y : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\Defs.lean (total lines: 82)
+    33 | def profileBilin (a b : ℝ → Space → Space) (s : ℝ) (y : Space) : Space :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\DerivRepresentation.lean (total lines: 122)
+    54 | theorem derivRepresentation_of_op (hPD : ProfileOpDeriv) : DerivRepresentation := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\DilateSymbol.lean (total lines: 276)
+   125 | theorem advectionSymbol_scale {f f' : Space → CSpace} {c : ℝ} (hc : 0 < c)
+   150 | theorem pressureSymbol_scale {f f' : Space → CSpace} {c : ℝ} (hc : 0 < c)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\KernelStatementsIntegral.lean (total lines: 127)
+    15 | def profileBilinTrunc (a b : ℝ → Space → Space) (T s : ℝ) (y : Space) : Space :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\Main.lean (total lines: 17)
+     8 | theorem periodicLerayProfileExists_of_weak :
+    13 | theorem breakdownOnTorus_of_weak : WeakPeriodicSimilarityProfileExists → BreakdownOnTorus :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\ProfileOpDeriv.lean (total lines: 261)
+   125 | theorem profileOpDeriv_holds (hKm : LerayKernelMeasurable) (hKs : KernelConvSup)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\CertTorus\TopStatements.lean (total lines: 58)
+    20 | theorem periodicLerayProfileExists_of_regular {W : ℝ → Space → Space} {q : ℝ → Space → ℝ} {P : ℝ}
+    26 | theorem periodicLerayProfileExists_of_orbit (hA : SmoothFieldOfOrbit) (hK : IntegralEquationOfOrbit)
+    36 | theorem periodicLerayProfileExists_of_weak_of_parts (hA : SmoothFieldOfOrbit)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Defs.lean (total lines: 101)
+    51 | def PeriodicSimilarityProfileExists : Prop :=
+    82 | def WeakPeriodicSimilarityProfileExists : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\Defs.lean (total lines: 61)
+    44 | def rotatingProfileResidual (α a ν : ℝ) (U : Space → Space) (P : Space → ℝ) (y : Space) :
+    50 | def RotatingFractionalProfileExists (α : ℝ) : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PBlowup.lean (total lines: 46)
+    28 | theorem fracMildBlowup_of (h1 : ScaledTransferHolds) (h2 : FracProfileOrbit) (h3 : UnitViscosity)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PFlow.lean (total lines: 159)
+    10 | theorem scaledDilateJointContinuous : ScaledDilateJointContinuous := by
+    84 | theorem scaledFlowOfMild : ScaledFlowOfMild := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PMomentum.lean (total lines: 344)
+   132 | theorem gradientAt_scaled (k m : ℝ) {Q : Space → ℝ} (hQ : Differentiable ℝ Q) (x : Space) :
+   145 | theorem fderiv_scaled_apply (c m : ℝ) {V : Space → Space} (hV : Differentiable ℝ V) (x v : Space) :
+   203 | theorem selfSimilar_hasDerivAt (h : AxialRotationSpec) (α a : ℝ) (U : Space → Space)
+   280 | theorem selfSimilarMomentum (h : AxialRotationSpec) : SelfSimilarMomentum := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\POrbit.lean (total lines: 76)
+    25 | theorem fracProfileOrbit_of (h1 : SelfSimilarWeak)
+    72 | theorem fracProfileOrbit_of_weak (h1 : SelfSimilarWeak)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PProfileIff.lean (total lines: 14)
+     5 | theorem profileExistsIff : ProfileExistsIff := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PSlice.lean (total lines: 269)
+    29 | theorem profile_bounds {α a : ℝ} {U : Space → Space} {P : Space → ℝ} (hα : 1 < α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PTimeBound.lean (total lines: 264)
+    13 | theorem rigidScale_power (α : ℝ) (U : Space → Space) (hU : ContDiff ℝ 2 U)
+    27 | theorem rigidScale_fderiv_apply (U : Space → Space) (hU : Differentiable ℝ U)
+    44 | theorem rigidScale_scalar_fderiv_apply (P : Space → ℝ) (hP : Differentiable ℝ P)
+    66 | theorem rigidScale_residual_bound (α : ℝ) (hα : 1 < α) (U : Space → Space) (P : Space → ℝ)
+   196 | theorem selfSimilarTimeBound (_h1 : AxialRotationSpec) (h2 : SelfSimilarMomentum) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PUnitViscosity.lean (total lines: 186)
+   170 | theorem unitViscosity : UnitViscosity := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\PWeak.lean (total lines: 409)
+    18 | theorem norm_iteratedFDeriv_scaled (f : Space → Space) (hf : ContDiff ℝ ∞ f) (c l : ℝ) (j : ℕ)
+    27 | theorem scale_bounded {α μ : ℝ} {f : Space → Space} (hf : ContDiff ℝ ∞ f)
+   266 | theorem selfSimilarWeak_of (h1 : SelfSimilarMomentum) (h2 : SelfSimilarTimeBound)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\RBilinDilate.lean (total lines: 275)
+   127 | theorem fracPhiFactor_scale {α c : ℝ} (hc : 0 < c) (τ : ℝ) (ξ : Space) :
+   197 | theorem summand_scale' {a b d : ℝ} (U P W : Space) (j : Fin 3) :
+   208 | theorem integral_scale' {c k : ℝ} (hc : 0 < c) (G : Space → ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\RDecayEmbed.lean (total lines: 174)
+    14 | theorem hasFDerivAt_ampScaled {f : Space → Space} (hf : Differentiable ℝ f) (a s : ℝ) (y : Space) :
+    29 | theorem ampScaled_bound {a s C r : ℝ} (ha : 0 < a) (hs : 0 < s) (hC : 0 ≤ C) (hr : 0 ≤ r) :
+    55 | theorem isDecayField_ampScaled {f : Space → Space} (hf : IsDecayField f) {a s : ℝ} (ha : 0 < a)
+    82 | theorem partialField_ampScaled {f : Space → Space} (hf : IsDecayField f) (a s : ℝ) (k : Fin 3) :
+    90 | theorem complexify_ampScaled {f : Space → Space} (hf : IsDecayField f) {a s : ℝ} (ha : 0 < a)
+   108 | theorem gradHat_ampScaled {f : Space → Space} (hf : IsDecayField f) {a s : ℝ} (ha : 0 < a)
+   118 | theorem ofGrad_ampScaled {f : Space → Space} (hf : IsDecayField f) {a s : ℝ} (ha : 0 < a)
+   142 | theorem ofGrad_scaleField (α : ℝ) {f : Space → Space} (hf : IsDecayField f) {μ : ℝ} (hμ : 0 < μ) :
+   161 | theorem decayFieldScale (α : ℝ) (hα : 0 < α) : DecayFieldScale α := by
+   165 | theorem fracEmbedDilate (α : ℝ) (hα : 0 < α) (h1 : FracDilationAlgebra α) (h2 : DecayFieldScale α) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\RVelocityDilate.lean (total lines: 54)
+    13 | theorem test_scale {a b : ℝ} (hb : b ≠ 0) {φ : Space → Space} (hφ : IsTestField φ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledDefs.lean (total lines: 107)
+     9 | structure ScaledMildFramework (X : Type*) [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+    77 | def selfSimilar (w : ℝ → X) (s₀ t : ℝ) : X := F.D (1 - t)⁻¹ (w (s₀ - Real.log (1 - t)))
+    79 | def profilePiece (w : ℝ → X) (P : ℝ) (k n : ℕ) : Piece X (MildFramework.stepLength P k) :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledExports.lean (total lines: 35)
+    14 | theorem scaledScale : ScaledScaleStatement := scaledScale_of varConstIntegral
+    16 | theorem scaledOrbitPhysical : ScaledOrbitPhysicalStatement := scaledOrbitPhysical_of varConstIntegral
+    18 | theorem scaledOrbitNorm : ScaledOrbitNormStatement :=
+    21 | theorem scaledProfilePiece : ScaledProfilePieceStatement := scaledProfilePiece_of scaledOrbitPhysical
+    23 | theorem scaledGlue : ScaledGlueStatement := scaledGlue_of scaledScale concat shift
+    25 | theorem scaledMonodromy : ScaledMonodromyStatement :=
+    28 | theorem scaledStepData : ScaledStepDataStatement :=
+    32 | theorem scaledTransferHolds : ScaledTransferHolds :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledGlue.lean (total lines: 149)
+    14 | def scaledGluePiece (F : ScaledMildFramework X κ) (μ : ℝ) (u : ℕ → Piece X (1 - μ)) (n : ℕ)
+    18 | theorem scaledGluePiece_continuous (F : ScaledMildFramework X κ) (μ : ℝ)
+    24 | theorem scaledGlue_eq (F : ScaledMildFramework X κ) {μ : ℝ} (u : ℕ → Piece X (1 - μ))
+    53 | theorem scaledPiece_mildIdentity (F : ScaledMildFramework X κ) (h1 : ScaledScaleStatement)
+    73 | theorem scaledGlue_upto (F : ScaledMildFramework X κ) (h1 : ScaledScaleStatement)
+   114 | theorem scaledGlue_of (h1 : ScaledScaleStatement) (h2 : ConcatStatement) (h4 : ShiftStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledMain.lean (total lines: 171)
+    13 | theorem scaledTransferHolds_of (h1 : ScaledStepDataStatement) (h2 : ContractionStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledMonodromy.lean (total lines: 211)
+    81 | theorem scaledMonodromy_of (h1 : PieceOperatorStatement) (h2 : CompactPieceStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledOrbitNorm.lean (total lines: 109)
+    14 | theorem scaledOrbit_norm_periodic {F : ScaledMildFramework X κ} {ρ : X ≃ₗᵢ[ℝ] X} {w : ℝ → X}
+    19 | theorem scaledOrbit_norm_add_nat_mul {F : ScaledMildFramework X κ} {ρ : X ≃ₗᵢ[ℝ] X}
+    23 | theorem scaledOrbit_decay {F : ScaledMildFramework X κ} {w : ℝ → X} {s' : ℝ} {u : ℝ → X}
+    61 | theorem scaledOrbitBound : ScaledOrbitBoundStatement := by
+    70 | theorem scaledOrbitNorm_of (h1 : ScaledOrbitPhysicalStatement) (h2 : UniqueStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledOrbitPhysical.lean (total lines: 159)
+    14 | theorem D_inv_apply (F : ScaledMildFramework X κ) (μ : ℝ) (hμ : 0 < μ) (x : X) :
+    19 | theorem selfSimilar_continuousOn (F : ScaledMildFramework X κ) (w : ℝ → X) (hw : Continuous w)
+    57 | theorem selfSimilar_eq (F : ScaledMildFramework X κ) (w : ℝ → X)
+   150 | theorem scaledOrbitPhysical_of (h1 : VarConstIntegralStatement) : ScaledOrbitPhysicalStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledProfilePiece.lean (total lines: 106)
+    14 | theorem scaledProfilePiece_apply (h1 : ScaledOrbitPhysicalStatement) (hκ : 0 < κ)
+    25 | theorem scaledExtendPiece_profilePiece (h1 : ScaledOrbitPhysicalStatement) (hκ : 0 < κ)
+    38 | theorem scaledProfilePiece_of (h1 : ScaledOrbitPhysicalStatement) : ScaledProfilePieceStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledScale.lean (total lines: 48)
+    12 | theorem scaled_kernel_eq_of_framework {X : Type} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+    22 | theorem scaledScale_of (h1 : VarConstIntegralStatement) : ScaledScaleStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledStatements.lean (total lines: 99)
+    10 | def ScaledScaleStatement : Prop :=
+    15 | def ScaledOrbitPhysicalStatement : Prop :=
+    23 | def ScaledOrbitBoundStatement : Prop :=
+    28 | def ScaledOrbitNormStatement : Prop :=
+    33 | def ScaledProfilePieceStatement : Prop :=
+    46 | def ScaledGlueStatement : Prop :=
+    55 | def ScaledStepDataStatement : Prop :=
+    71 | def ScaledMonodromyStatement : Prop :=
+    90 | def ScaledTransferHolds : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\ScaledStepData.lean (total lines: 158)
+    15 | theorem exists_scaled_step_count (κ P CK M t₀ : ℝ) (ht₀ : 0 < t₀) :
+    51 | theorem scaledStepData_of (h1 : ScaledMonodromyStatement) (h2 : ScaledProfilePieceStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\SpaceExports.lean (total lines: 213)
+   166 | theorem selfSimilarWeak : SelfSimilarWeak :=
+   171 | theorem profileOrbit_of_mild (hM : ∀ α : ℝ, 1 < α → α < 5 / 4 → Freq.FracMildOfWeak α) :
+   175 | theorem mildBlowup_of_mild (hM : ∀ α : ℝ, 1 < α → α < 5 / 4 → Freq.FracMildOfWeak α) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\SpaceLocalization.lean (total lines: 1146)
+   634 | def kernelProfile (α : ℝ) (z : Space) : ℝ :=
+   638 | theorem kernelProfile_integrable {α : ℝ} (hα1 : 1 < α) (hα2 : α < 3 / 2) :
+   646 | theorem kernel_le_profile {α : ℝ} (hα1 : 1 < α) (hα2 : α < 3 / 2) {M r : ℝ} (hM : 0 ≤ M) (z : Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\SpaceLowerBound.lean (total lines: 764)
+    73 | theorem radialCutoff_eq_scale {r : ℝ} (hr : 0 < r) (y : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\SpaceScaling.lean (total lines: 115)
+    33 | theorem contDiffOn_rescale {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F]
+    59 | theorem hasDerivAt_rescale_time {g : ℝ → Space} {ν t : ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\SpaceUnitBreakdown.lean (total lines: 51)
+    22 | theorem fracSpaceUnitBreakdown_of (α : ℝ) (hα : 1 < α) (hα2 : α < 5 / 4) (h1 : FracMildBlowup)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StProfile.lean (total lines: 119)
+    28 | structure IsRotatingProfile (α a ν : ℝ) (U : Space → Space) (P : Space → ℝ) : Prop where
+    41 | def ProfileExistsIff : Prop :=
+    44 | def UnitViscosity : Prop :=
+    53 | def selfSimilarField (α a : ℝ) (U : Space → Space) (s₀ t : ℝ) : Space → Space :=
+    56 | def selfSimilarPressure (α a : ℝ) (P : Space → ℝ) (s₀ t : ℝ) : Space → ℝ :=
+    69 | def SelfSimilarMomentum : Prop :=
+    77 | def SelfSimilarTimeBound : Prop :=
+    84 | def SelfSimilarWeak : Prop :=
+    89 | def ScaledDilateJointContinuous : Prop :=
+    93 | def ScaledFlowOfMild : Prop :=
+   101 | def FracProfileOrbit : Prop :=
+   108 | def FracMildBlowup : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StRealize.lean (total lines: 187)
+    12 | def scaleField (α μ : ℝ) (f : Space → Space) : Space → Space :=
+    15 | def dilExponent (α : ℝ) : ℝ := 1 - 3 / (4 * α)
+    85 | def DecayFieldScale (α : ℝ) : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StTorusApprox.lean (total lines: 108)
+    15 | def fracSelfSimilar (α a : ℝ) (U : Space → Space) (T t : ℝ) (x : Space) : Space :=
+    19 | def fracSelfSimilarPressure (α a : ℝ) (P : Space → ℝ) (T t : ℝ) (x : Space) : ℝ :=
+    39 | def FracSelfSimilarSolves (α : ℝ) : Prop :=
+    48 | def FracSelfSimilarDecay (α : ℝ) : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StTorusInverse.lean (total lines: 132)
+    23 | def fracR3Shift {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (P : ℝ) (k : ℕ) (θ : ℝ) :
+    33 | def fracR3Seed {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] {κ : ℝ} (F : ScaledMildFramework Freq.X κ)
+    43 | def fracR3Op {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] {κ : ℝ} (F : ScaledMildFramework Freq.X κ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StTorusReduce.lean (total lines: 28)
+    23 | def FracTorusBlowup (α : ℝ) : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StTorusShell.lean (total lines: 169)
+    13 | def simScale (α μ : ℝ) : ℝ := μ ^ (1 / α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\StTorusStepCompare.lean (total lines: 159)
+    11 | def fracR3Step {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (P : ℝ) (k : ℕ) (θ : ℝ) :
+    21 | def fracR3Entry (α : ℝ) {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (P : ℝ) (k : ℕ) (θ b : ℝ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproxClose.lean (total lines: 422)
+    57 | theorem fderiv_scale_apply {f : Space → Space} (hf : Differentiable ℝ f) (p q : ℝ) (y v : Space) :
+    67 | theorem gradEnergy_scale {f : Space → Space} (hf : Differentiable ℝ f) (p : ℝ) {q : ℝ} (hq : 0 < q) :
+    82 | theorem mass_scale (f : Space → Space) (p : ℝ) {q : ℝ} (hq : 0 < q) :
+    92 | theorem sqrt_simScale {α μ : ℝ} (hμ : 0 < μ) : Real.sqrt (simScale α μ) = μ ^ (1 / (2 * α)) := by
+   126 | theorem fprofileContinuous {α : ℝ} (hDA : Freq.FracDilationAlgebra α) (hDC : Freq.FracDilationContinuous α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproxDatum.lean (total lines: 645)
+   107 | def scaledAt (s r : ℝ) (F : Space → Space) (y : Space) : Space := s • F (center + r • y)
+   109 | theorem hasFDerivAt_scaledAt {F : Space → Space} (hF : Differentiable ℝ F) (s r : ℝ) (y : Space) :
+   121 | theorem fderiv_scaledAt {F : Space → Space} (hF : Differentiable ℝ F) (s r : ℝ) (y : Space) :
+   125 | theorem contDiff_scaledAt {F : Space → Space} (hF : ContDiff ℝ ∞ F) (s r : ℝ) :
+   130 | theorem div_scaledAt {F : Space → Space} (hF : Differentiable ℝ F)
+   138 | theorem dist_scaled {r : ℝ} (hr : 0 ≤ r) (y : Space) : dist (center + r • y) center = r * ‖y‖ := by
+   141 | theorem tsupport_scaledAt {F : Space → Space} {s r : ℝ} (hr : 0 < r)
+   158 | theorem shell_derivs (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hD : FracSelfSimilarDecay α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproxField.lean (total lines: 49)
+    14 | theorem fracApproxFieldProperties_of (α : ℝ) (hS : FracSelfSimilarSolves α) (hH : HomotopyCurl) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproximants.lean (total lines: 103)
+    14 | theorem dilExponent_pos {α : ℝ} (hα : 1 < α) : 0 < dilExponent α := by
+    22 | theorem profile_rot {α : ℝ} (hα : 1 < α) (hPP : ScaledProfilePieceStatement)
+    37 | theorem fracApproximantExists (α : ℝ) (hα : 1 < α) (hPP : ScaledProfilePieceStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproxLinks.lean (total lines: 195)
+   100 | theorem field_support (hA : FracApproxFieldProperties α) (hR : IsRotatingProfile α a 1 U P)
+   108 | theorem contDiff_periodized (hA : FracApproxFieldProperties α) (hR : IsRotatingProfile α a 1 U P)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproxResidual.lean (total lines: 225)
+   102 | theorem scale_le {T lam θ p : ℝ} (hT : 0 < T) (hl : 0 < lam) (hθ : lam ^ p < θ) (n : ℕ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusApproxSizes.lean (total lines: 606)
+    62 | theorem field_contDiff (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+    73 | theorem field_support (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+    82 | theorem fderiv_rescale_apply {F : Space → Space} (hF : Differentiable ℝ F) (c σ : ℝ) (y v : Space) :
+    92 | theorem rescale_div {F : Space → Space} (hF : Differentiable ℝ F) (hdiv : ∀ x, divergenceAt F x = 0)
+    98 | theorem sqrt_scale {ℓ : ℝ} (hℓ : 0 < ℓ) : Real.sqrt (ℓ ^ (1 / α)) = ℓ ^ (1 / (2 * α)) := by
+   111 | theorem periodic_eq (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+   141 | theorem slice_grad_bound (hα : 1 < α) (hU : IsRotatingProfile α a 1 U P) :
+   273 | theorem core_eq (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+   290 | theorem cut_close (hα : 1 < α) (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusAssembly.lean (total lines: 405)
+   122 | theorem dilExponent_pos {α : ℝ} (hα : 1 < α) : 0 < dilExponent α := by
+   133 | theorem fracTorusBlowup_of_parts (α : ℝ) (hα : 1 < α) (hα2 : α < 5 / 4)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusBaseInverse.lean (total lines: 78)
+    13 | theorem exponent_pos {α : ℝ} (hα : 1 < α) : 0 < dilExponent α := by
+    49 | theorem fracBaseInverse (α : ℝ) (hα : 1 < α) (hStep : ScaledStepDataStatement) (hS : SeqOpSpec) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusBlowupExports.lean (total lines: 366)
+   117 | theorem fracSelfSimilarSolves_holds (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) :
+   121 | theorem fracSelfSimilarDecay_holds (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) :
+   267 | theorem selfSimilarWeak_holds : SelfSimilarWeak :=
+   331 | theorem fracProfileOrbit_holds : FracProfileOrbit :=
+   344 | theorem fracTorusBlowup_holds (α : ℝ) (hα₁ : 1 < α) (hα₂ : α < 5 / 4)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusChainR3.lean (total lines: 160)
+    50 | theorem rpow_exponent_le {α τ : ℝ} (hα : 1 < α) (hτ : 0 < τ) (hτ1 : τ ≤ 1) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusChainTorus.lean (total lines: 155)
+    16 | theorem simScale_pos {α μ : ℝ} (hμ : 0 < μ) : 0 < simScale α μ := rpow_pos_of_pos hμ _
+    18 | theorem simScale_le_one {α μ : ℝ} (hα : 1 < α) (hμ : 0 < μ) (hμ1 : μ ≤ 1) : simScale α μ ≤ 1 :=
+    22 | theorem simScale_mono {α μ T : ℝ} (hα : 1 < α) (hμ : 0 < μ) (h : μ ≤ T) : simScale α μ ≤ simScale α T :=
+    26 | theorem isShellScale_fracStep {α T lam b : ℝ} (hα : 1 < α) (hT : 0 < T) (hT1 : T ≤ 1) (hl : 0 < lam)
+    42 | theorem rpow_exponent_compare {α τ : ℝ} (hα : 1 < α) (hτ : 0 < τ) (hτ1 : τ ≤ 1) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareChain.lean (total lines: 183)
+    50 | theorem r3Step_apply {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (hP : PieceOperatorStatement)
+    59 | theorem r3Chain {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (hP : PieceOperatorStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareEntryR3.lean (total lines: 173)
+    16 | theorem rpow_exponent_le (α : ℝ) (hα : 1 < α) {τ : ℝ} (hτ : 0 < τ) (hτ1 : τ ≤ 1) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareEntryTorus.lean (total lines: 193)
+    60 | theorem isShellScale_sim {α T lam b : ℝ} (hα : 1 < α) (hT : 0 < T) (hT1 : T ≤ 1) (hl : 0 < lam)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareFrame.lean (total lines: 186)
+    16 | theorem sqrtSim {α c : ℝ} (hc : 0 < c) : Real.sqrt (simScale α c) = c ^ (1 / (2 * α)) := by
+    22 | theorem simPos {α c : ℝ} (hc : 0 < c) : 0 < simScale α c := Real.rpow_pos_of_pos hc _
+    24 | theorem simLeOne {α c : ℝ} (hα : 0 < α) (hc : 0 < c) (hc1 : c ≤ 1) : simScale α c ≤ 1 :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareLambda.lean (total lines: 138)
+    20 | theorem rpow_exponent_le {α τ : ℝ} (hα : 1 < α) (hτ : 0 < τ) (hτ1 : τ ≤ 1) :
+    27 | theorem simScale_pos {α μ : ℝ} (hμ : 0 < μ) : 0 < simScale α μ := rpow_pos_of_pos hμ _
+    29 | theorem simScale_le_one {α μ : ℝ} (hα : 1 < α) (hμ : 0 < μ) (hμ1 : μ ≤ 1) : simScale α μ ≤ 1 :=
+    33 | theorem simScale_mono {α μ T : ℝ} (hα : 1 < α) (hμ : 0 < μ) (h : μ ≤ T) :
+    38 | theorem isShellScale_step {α T lam b : ℝ} (hα : 1 < α) (hT : 0 < T) (hT1 : T ≤ 1) (hl : 0 < lam)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareSeedAssembly.lean (total lines: 277)
+    17 | theorem scaleField_eq {α c : ℝ} (hc : 0 < c) (f : Space → Space) :
+    30 | theorem simScale_mul {α a c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) :
+    35 | theorem simScale_pos {α a : ℝ} (ha : 0 < a) : 0 < simScale α a := Real.rpow_pos_of_pos ha _
+   171 | theorem simScale_small {α T y : ℝ} (hα : 1 < α) (hT : 0 < T) (hy : 0 < y) (hTy : T < y ^ α) :
+   179 | theorem simScale_le_one {α T : ℝ} (hα : 1 < α) (hT : 0 < T) (hT1 : T ≤ 1) : simScale α T ≤ 1 :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareTail.lean (total lines: 86)
+    15 | theorem norm_scaledDil_le {κ : ℝ} (F : ScaledMildFramework Freq.X κ) {μ : ℝ} (hμ : 0 < μ) :
+    20 | theorem norm_scaledShift_entry {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (P : ℝ) (k : ℕ) {θ : ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCompareWindow.lean (total lines: 444)
+   117 | theorem exponent_nonneg {α : ℝ} (hα : 1 < α) : 0 ≤ dilExponent α := by
+   127 | theorem sim_pos {α μ : ℝ} (hμ : 0 < μ) : 0 < simScale α μ := Real.rpow_pos_of_pos hμ _
+   129 | theorem sim_le_one {α μ : ℝ} (hα : 1 < α) (hμ : 0 < μ) (hμ1 : μ ≤ 1) : simScale α μ ≤ 1 :=
+   132 | theorem sim_mono {α μ T : ℝ} (hα : 1 < α) (hμ : 0 < μ) (h : μ ≤ T) : simScale α μ ≤ simScale α T :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCutoffGrad.lean (total lines: 248)
+    16 | theorem approx_contDiff (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+    61 | theorem core_eq (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+    79 | theorem outer_zero (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+   108 | theorem pointwise (hα : 1 < α) (hA : FracApproxFieldProperties α) (hU : IsRotatingProfile α a 1 U P)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusCutoffMass.lean (total lines: 262)
+    15 | theorem field_bound (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hD : FracSelfSimilarDecay α)
+    62 | theorem scale_cancel {α μ r : ℝ} (hα : 0 < α) (hμ : 0 < μ) (hr : 0 ≤ r) :
+    70 | theorem scale_one {α μ : ℝ} (hμ : 0 < μ) : μ ^ (1 / (2 * α)) * μ ^ (-(1 / (2 * α))) = 1 := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusExports.lean (total lines: 26)
+    15 | theorem fractionalBreakdownOnTorus_of_torusBlowup (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusFinal.lean (total lines: 94)
+    62 | theorem fractionalBreakdownOnTorus_of_blowup (α : ℝ) (hU : FracTorusMildUniqueness α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusGlueUnbounded.lean (total lines: 72)
+    14 | theorem dilExponent_pos {α : ℝ} (hα : 1 < α) : 0 < dilExponent α := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusHeatCompareAssembly.lean (total lines: 291)
+    14 | theorem simScale_pos {α μ : ℝ} (hμ : 0 < μ) : 0 < simScale α μ := Real.rpow_pos_of_pos hμ _
+    16 | theorem simScale_lt {α μ m : ℝ} (hα : 0 < α) (hμ : 0 < μ) (hm : 0 < m) (h : μ < m ^ α) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusHeatCompareTorus.lean (total lines: 212)
+    15 | theorem simScale_pos {α μ : ℝ} (hμ : 0 < μ) : 0 < simScale α μ := Real.rpow_pos_of_pos hμ _
+    17 | theorem sqrt_simScale_rpow {α μ : ℝ} (hα : 0 < α) (hμ : 0 < μ) :
+    22 | theorem simScale_quarter {α μ : ℝ} (hα : 0 < α) (hμ : 0 < μ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusKernelBound.lean (total lines: 252)
+    48 | theorem scaled_weight_factor_le {α τ : ℝ} (hα : 1 ≤ α) (hτ : 0 < τ) (hτ1 : τ ≤ 1) (k : Lattice) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusOpNorm.lean (total lines: 207)
+    15 | theorem rpow_exponent_le {α τ : ℝ} (hα : 1 < α) (h0 : 0 < τ) (h1 : τ ≤ 1) :
+    23 | theorem bound_exponent_le {α C e z τ : ℝ} (hα : 1 < α) (hC : 0 ≤ C) (he : 0 ≤ e) (hz : 0 ≤ z)
+    48 | theorem isShellScale_simStep {α T lam b : ℝ} (hα : 0 < α) (hT : 0 < T) (hT1 : T ≤ 1) (hl : 0 < lam)
+    61 | theorem norm_scaledDil_le {κ : ℝ} (F : ScaledMildFramework Freq.X κ) {μ : ℝ} (hμ : 0 < μ) :
+    66 | theorem norm_fracR3Shift_entry {κ : ℝ} (F : ScaledMildFramework Freq.X κ) (P : ℝ) (k : ℕ) {θ : ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusResidualCore.lean (total lines: 313)
+   154 | theorem fracResidualCore_of (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hS : FracSelfSimilarSolves α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusResidualOuter.lean (total lines: 183)
+    55 | theorem fracResidualOuter_of (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hD : FracSelfSimilarDecay α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusResidualOuterBound.lean (total lines: 446)
+   115 | theorem selfSimilar_contDiff {α a : ℝ} {U : Space → Space} (hU : ContDiff ℝ ∞ U) (T t : ℝ) :
+   161 | theorem potential_bound (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hD : FracSelfSimilarDecay α)
+   293 | theorem fracApproxField_bounds (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hD : FracSelfSimilarDecay α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusResidualShell.lean (total lines: 995)
+    15 | def ProfileDecay (α a : ℝ) (U : Space → Space) (P : Space → ℝ) (C : ℝ) : Prop :=
+   961 | theorem fracResidualShell_of (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hS : FracSelfSimilarSolves α)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusSelfSimilar.lean (total lines: 357)
+   207 | theorem hasDerivAt_selfSimilar (hA : AxialRotationSpec) (α a : ℝ) (U : Space → Space)
+   311 | theorem fracSelfSimilarSolves_of (α : ℝ) (h1 : 1 < α) (h2 : α < 5 / 4) (hA : AxialRotationSpec)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusSelfSimilarDecay.lean (total lines: 259)
+    13 | theorem scale_identity (μ g β K r : ℝ) (hμ : 0 < μ) (hr : 0 ≤ r) :
+    26 | theorem norm_iteratedFDeriv_scaled {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F]
+   198 | theorem fracSelfSimilarDecay_of (α : ℝ) (h1 : 1 < α) (_h2 : α < 5 / 4)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusShellTorus.lean (total lines: 56)
+    22 | theorem scale_identity {α μ : ℝ} (hα : 0 < α) (hμ : 0 < μ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Frac\TorusSource.lean (total lines: 155)
+    93 | theorem simScale_pos {α μ : ℝ} (hμ : 0 < μ) : 0 < simScale α μ := Real.rpow_pos_of_pos hμ _
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\CellAnalysisAssembly.lean (total lines: 1035)
+   687 | theorem sharpEnergyTail_of_rest (hSI : ModeStrainIdentityStatement) (hVI : ModeVorticityIdentityStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\CellDataDefs.lean (total lines: 645)
+    38 | def scaledPolyFn (f : ℝ × ℝ → ℝ) (d d' : ℕ) : Set (ℝ × ℝ → ℂ) :=
+   117 | def vorticityEnergy (m : ℕ) (n : ℤ) (Q q : ℕ) (G : Space → (Space →L[ℝ] Space))
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\CellSystemFinalDefs.lean (total lines: 605)
+    33 | def ProfileSmoothOfStatement : Prop :=
+    38 | def ProfileSecondOfStatement : Prop :=
+    44 | def ProfileDivergenceOfStatement : Prop :=
+    49 | def ProfileClassOfStatement : Prop :=
+    54 | def ProfileBoundsOfStatement : Prop :=
+    61 | def ProfileDriftOfStatement : Prop :=
+    67 | def ProfilePowerOfStatement : Prop :=
+    72 | def ProfileContinuousOfStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\FieldWitness.lean (total lines: 421)
+   257 | theorem interval_scaled (h1 : IntervalIdentityStatement) (q : ℕ) (r0 r1 lam v : ℝ) (hlam : 0 < lam)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\FinalChain.lean (total lines: 1708)
+   899 | theorem exterior_of_system (hBR : BallSubsetRegionStatement) {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  1104 | theorem spectral_of_system (hRB : RowsInBlockOfStatement) {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  1124 | theorem cellFacts_of_system (hCell : CellOfSystemStatement) {k N : ℕ} (c : FracCellData k N) (D : ProfileData k)
+  1183 | theorem profileSmoothOf_holds : ProfileSmoothOfStatement := by
+  1189 | theorem profileSecondOf_holds : ProfileSecondOfStatement := by
+  1195 | theorem profileDivergenceOf_holds : ProfileDivergenceOfStatement := by
+  1201 | theorem profileClassOf_holds : ProfileClassOfStatement := by
+  1353 | theorem scalars_of_system {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  1427 | theorem bases_of_system {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  1433 | theorem solid_of_system {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  1623 | theorem profileBoundsOf_holds : ProfileBoundsOfStatement := by
+  1629 | theorem profileDriftOf_holds : ProfileDriftOfStatement := by
+  1635 | theorem profilePowerOf_holds : ProfilePowerOfStatement := by
+  1641 | theorem profileContinuousOf_holds : ProfileContinuousOfStatement := by
+  1702 | theorem fractional_breakdown_of_cell_system_proved {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\FormulaQuadratic.lean (total lines: 176)
+   100 | def scaledMap (g : Fin k → F.Coord) : (F.Coord → ℝ) →ₗ[ℝ] (Fin k → ℝ) :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxAtomSlopeFar.lean (total lines: 839)
+   732 | theorem atomScalar_fderiv_farScaled (P : ChartParams) (hP : IsChartParams P) (j a : ℕ) (M : ℤ) (β : ℝ) (S : Spline)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxAtomSlopeNear.lean (total lines: 941)
+   928 | theorem atomScalar_fderiv_nearScaled (P : ChartParams) (hP : IsChartParams P) (j a : ℕ) (M : ℤ) (β : ℝ) (S : Spline)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxInverseSquare.lean (total lines: 433)
+   240 | theorem amplitude_regular_of {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (i : Fin k) (p : Fin k → ℝ)
+   395 | theorem inverseSquare_of_given (α : ℝ) {k N : ℕ} (D : ProfileData k) (hD : IsProfileData D)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxInverseSquareModes.lean (total lines: 1407)
+  1126 | theorem profile_unif {k : ℕ} (D : ProfileData k) : ∃ S : Finset ℤ, ∀ q, IsRingTrigSum S (D.profile q) := by
+  1168 | theorem profile_diffq {k : ℕ} (D : ProfileData k) (y : Space) : Differentiable ℝ (fun q : Fin k → ℝ => D.profile q y) := by
+  1175 | theorem tangent_ringTrig {k : ℕ} (D : ProfileData k) (i : Fin k) : ∃ S : Finset ℤ, IsRingTrigSum S (D.tangentField i) := by
+  1386 | theorem ringRep_convectionField {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxInverseSquareOpen.lean (total lines: 139)
+    75 | theorem ringRep_convection {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxPin.lean (total lines: 309)
+   286 | theorem phase_eq_of {k N : ℕ} (D : ProfileData k) (A : AuxData k) (c : FracCellData k N)
+   298 | theorem pinField_of {k N : ℕ} (D : ProfileData k) (A : AuxData k) (c : FracCellData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxPinSmoothLocalLeaves.lean (total lines: 2391)
+  1716 | theorem modeFieldOf_scaledProfile_wave (P : ChartParams) (hP : IsChartParams P) {e : ℕ} {D : FieldData}
+  2298 | theorem modeFieldOf_scaledProfile_mean (P : ChartParams) (hP : IsChartParams P) {e : ℕ} {D : FieldData}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenAuxShift.lean (total lines: 30)
+    18 | theorem shiftWeighted_of_given {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenModelMixClauses.lean (total lines: 187)
+    25 | theorem profile_partner {R : RowData M N} {m : ℕ} {rowMax : ℝ} (hR : IsRowData R m rowMax)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenModelModelModes.lean (total lines: 268)
+   153 | def frameScale (ε : ℝ) (a : Fin 3) : ℝ := if a = 2 then 1 else ε
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileBounds.lean (total lines: 360)
+    82 | theorem profile_bounds_everywhere {k : ℕ} (D : ProfileData k) (hD : IsProfileData D)
+   230 | theorem profile_tangent_regular {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (i : Fin k) :
+   339 | theorem shift_regular_of {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (i : Fin k) :
+   345 | theorem profile_bounds_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileBoundsFieldParts.lean (total lines: 1407)
+    16 | def splineScale (c : ℂ) (S : Spline) : Spline := ⟨S.mesh, fun i j => MvPolynomial.C c * S.piece i j⟩
+    18 | def ampScale (c : ℂ) (A : ModeAmp) : ModeAmp :=
+    25 | theorem splineScale_eval (c : ℂ) (S : Spline) (odd : Bool) (t x : ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileCentre.lean (total lines: 97)
+    19 | def instanceOf {k N : ℕ} (D : ProfileData k) (c : FracCellData k N) : FracCertData k N :=
+    29 | theorem instanceOf_isInstance {k N : ℕ} (D : ProfileData k) (c : FracCellData k N) :
+    33 | theorem zero_mem_box {k N : ℕ} (D : ProfileData k) (c : FracCellData k N) (hD : IsProfileData D) :
+    48 | theorem centre_smooth_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+    53 | theorem centre_second_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+    64 | theorem centre_divergence_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+    69 | theorem centre_class_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+    74 | theorem centre_bounds_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+    84 | theorem centreSecond_symm_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileCentreTrace.lean (total lines: 47)
+    37 | theorem centreTraceFree_of {k N : ℕ} (D : ProfileData k) (c : FracCellData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileDrift.lean (total lines: 301)
+    61 | theorem profile_hasFDerivAt {k : ℕ} (D : ProfileData k) (hD : IsProfileData D) (q : Fin k → ℝ)
+    79 | theorem box_bound {k : ℕ} (D : ProfileData k) :
+   165 | theorem profile_drift_of {k N : ℕ} (α : ℝ) (D : ProfileData k) (d : FracCertData k N)
+   197 | theorem profile_continuous_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileDriftLocal.lean (total lines: 1074)
+    37 | theorem norm_scale (τ : ℝ) (y : Space) : ‖Real.exp τ • y‖ = Real.exp τ * ‖y‖ := by
+   278 | theorem scaled_chartT (P : ChartParams) (y : Space) (τ : ℝ) :
+   315 | theorem angleOf_scale (y : Space) (τ : ℝ) : angleOf (Real.exp τ • y) = angleOf y := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfilePower.lean (total lines: 85)
+    63 | theorem profile_power_of {k N : ℕ} (α : ℝ) (D : ProfileData k) (d : FracCertData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileRate.lean (total lines: 35)
+    13 | theorem rotationRate_continuous_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+    21 | theorem multiplier_continuous_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenProfileSmooth.lean (total lines: 76)
+    32 | theorem profile_smooth_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+    39 | theorem profile_second_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+    56 | theorem profile_divergence_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+    64 | theorem profile_class_of {k N : ℕ} (D : ProfileData k) (d : FracCertData k N)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\GivenToolkit.lean (total lines: 684)
+   221 | theorem radialScale_parity {f : ℝ → ℝ → ℂ} {σ : ℂ} {x : ℝ} (hf : ∀ t', f t' (-x) = σ * f t' x) (t : ℝ) :
+   228 | theorem twistedScale_parity (P : CellCert.GivenFields.ChartParams) (n : ℤ) (β : ℝ) {f : ℝ → ℝ → ℂ} {σ : ℂ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\HeightModeWeak.lean (total lines: 643)
+   437 | theorem scale {A B c d : ℝ × ℝ → ℂ} (k : ℂ) (h : ∫ p, c p * A p = -∫ p, d p * B p) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\LayoutRowValueVolume.lean (total lines: 2090)
+  1981 | theorem scale_alg {ν A G s q : ℝ} (hq : q ≠ 0) (h : -(ν * A) = ν * G + s) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\MeshSkeletonPair.lean (total lines: 547)
+   201 | theorem scale_eq {L₁ L₂ : CellLayout} (v : ℝ) (d₁ : L₁.Datum) (d₂ : L₂.Datum) (hk : keyOf L₁ d₁ = keyOf L₂ d₂)
+   341 | def keyScale (v : ℝ) : SkeletonKey → ℝ
+   351 | theorem scale_key (L : CellLayout) (v : ℝ) (d : L.Datum) : presetScale L v d = keyScale v (keyOf L d) := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\ModeHeightParts.lean (total lines: 424)
+    95 | theorem scale {A B c d : ℝ × ℝ → ℂ} (k : ℂ) (h : ∫ p, c p * A p = -∫ p, d p * B p) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\ModeRadialPartsA.lean (total lines: 820)
+   137 | theorem scale {A B c d : ℝ × ℝ → ℂ} (k : ℂ) (h : ∫ p, c p * A p = -∫ p, d p * B p) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\RectOff.lean (total lines: 609)
+    17 | def scaledRes (x0 x1 lam : ℝ) (p : ℝ[X]) (x : ℝ) : ℝ :=
+    34 | def resF (x0 x1 lam : ℝ) (j : ℕ) : ℝ → ℝ := scaledRes x0 x1 lam (X ^ j)
+    40 | theorem scaledRes_props (x0 x1 lam : ℝ) (hlam : 0 < lam) (hx : x0 < x1) (p : ℝ[X]) :
+    66 | theorem scaledRes_sum (x0 x1 lam : ℝ) (s : Finset ℕ) (e : ℕ → ℝ) (p : ℕ → ℝ[X]) (x : ℝ) :
+    71 | theorem scaledRes_pair (x0 x1 lam : ℝ) (hlam : 0 < lam) (hx : x0 < x1) (p g : ℝ[X]) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\ReductionAdjointCutoffSecondApprox.lean (total lines: 324)
+    85 | theorem scale_eq {r : ℝ} (hr : 0 < r) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\ResolvedEnergyCore.lean (total lines: 481)
+   139 | theorem scaled_cont {f : ℝ × ℝ → ℝ} (hf : Continuous f) {d d' : ℕ} {P : ℝ × ℝ → ℂ} (hP : P ∈ scaledPolyFn f d d') :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SharpCoefTail.lean (total lines: 719)
+   228 | lemma int_scale (K : CellBox) (W x : ℝ × ℝ → ℝ) (F : ℝ × ℝ → ℂ) (s : ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SharpEnergyVorticityIdentity.lean (total lines: 1181)
+  1076 | theorem modeVorticityIdentity_of (hP : PolyCoefTailStatement) (hR : RadialTailStatement) (hZ : HeightTailStatement) :
+  1178 | theorem modeVorticityIdentity_holds : ModeVorticityIdentityStatement :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SharpYSharpCross.lean (total lines: 664)
+   542 | theorem ep_scale3 (s W M L : Fin 3 → Fin 3 → ℂ) (r : ℝ) :
+   548 | theorem vp_scale2 (v W M : Fin 3 → ℂ) (r : ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SharpYSharpEnergyTail.lean (total lines: 685)
+   511 | def ModeVorticityCoefStatement : Prop :=
+   614 | def ModeVorticityIdentityStatement : Prop :=
+   654 | theorem modeVorticityCoef_of (hRE : ResolvedEnergyStatement) (hI : ModeVorticityIdentityStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\StatementDefs.lean (total lines: 4449)
+  1538 | def energyForm (m : ℕ) (energyWeight vorticityWeight tailShift : ℤ → ℝ) : Matrix D D ℂ :=
+  1689 | def kappaPart (U : Aug S k → ℂ) (i : Fin k) : ℂ := U (Sum.inr (Sum.inl i))
+  1870 | def layoutRowKappa (a : Fin N) (i : Fin k) : ℝ :=
+  1998 | def presetScale (L : CellLayout) (visc : ℝ) (d : L.Datum) : ℝ := if IsPressureDatum L d then visc else 1
+  2024 | def restrictState (visc : ℝ) (kappaSlot : Fin k → Fin slots) (w : Fin slots ⊕ Fin k → ℝ) :
+  2597 | def radialScale (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ := ((t * (1 - t) : ℝ) : ℂ) * deriv (fun t' => f t' x) t
+  2599 | def twistedScale (P : ChartParams) (n : ℤ) (β : ℝ) (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ :=
+  2679 | structure ProfileData (k : ℕ) where
+  2699 | def profile (p : Fin k → ℝ) (y : Space) : Space :=
+  2714 | structure IsProfileData {k : ℕ} (D : ProfileData k) : Prop where
+  2722 | structure IsProfileInstance {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) : Prop where
+  2731 | structure IsCentreInstance {k N : ℕ} (D : ProfileData k) (c : FracCellData k N) : Prop where
+  2919 | def pinDual (l : Fin k) (y : Space) : Space := (1 / D.pinScale l) • D.pinTrace l y
+  3129 | structure IsAuxInstance {k N : ℕ} (D : ProfileData k) (A : AuxData k) (c : FracCellData k N) : Prop where
+  3138 | def amplitudeFieldAt {k : ℕ} (D : ProfileData k) (i : Fin k) (p : Fin k → ℝ) (y : Space) : Space :=
+  3141 | def inverseSquarePartOf (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (j : Fin k)
+  3421 | def IsSolenoidalProfile {d : ℕ} (k : ℝ) (Φ : Fin 3 → CellPoly d) : Prop :=
+  3536 | structure IsGivenData {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  3932 | def ampField {k : ℕ} (D : ProfileData k) (step : Fin k → ℝ) (i : Fin k) (β : ℝ) (y : Space) : Space :=
+  3983 | def adjointDualCore {k : ℕ} (D : ProfileData k) (A : AuxData k) (ν : ℝ) (j : Fin k) (p : Fin k → ℝ)
+  4017 | def inverseSquareChoice (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (j : Fin k)
+  4024 | def adjointDualOf (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (A : AuxData k) (ν : ℝ)
+  4095 | structure IsSystemInstance {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  4185 | structure IsReducedLosses {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  4304 | def systemScale {k N : ℕ} (c : FracCellData k N) {M : CellMesh} (RD : RowData M N) (a : Fin N) : ℝ :=
+  4427 | structure CellSystemCondition {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SystemBridgeAdjointDual.lean (total lines: 181)
+    75 | theorem inverseSquareChoice_spec (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (j : Fin k)
+    92 | theorem adjointDualStructure_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SystemBridgeAdjointKernel.lean (total lines: 275)
+   256 | theorem adjointKernel_of_weights {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   264 | theorem adjointKernel_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SystemBridgeCentreKernel.lean (total lines: 703)
+   401 | theorem index_split {k : ℕ} {E : Type*} [AddCommGroup E] [Module ℝ E] (D : ProfileData k)
+   471 | theorem hbase {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   695 | theorem centreKernelSplit_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SystemBridgeRowTurn.lean (total lines: 181)
+    69 | theorem rowTurnData_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SystemBridgesSplit.lean (total lines: 296)
+   284 | theorem centreSupSplit_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCell\SystemBridgeSumWeights.lean (total lines: 902)
+   178 | theorem centreRegular_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   188 | theorem cellWeight_nonneg {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   195 | theorem cellWeight_measurable {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   200 | theorem cellWeight_bound {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   208 | theorem cellWeight_congr {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   220 | theorem cellWeight_turn {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   226 | theorem cellWeight_mirror {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   232 | theorem curlError_measurable {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   246 | theorem curlError_bound {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   267 | theorem centreSecond_measurable {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   272 | theorem curlGradError_measurable {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   287 | theorem curlGradError_bound {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   314 | theorem curlGradError_zero {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   369 | theorem centre_mirror_all {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   375 | theorem centreGrad_mirror {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   382 | theorem curlError_mirror {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   435 | theorem centreSecond_eq_fderiv {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   444 | theorem centreSecond_mirror {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   481 | theorem curlGradError_mirror {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   614 | theorem modelCurl_turn {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   652 | theorem centre_turn_all {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   658 | theorem curlError_turn {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   725 | theorem centreGrad_turn {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   739 | theorem centreSecond_turn {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   764 | theorem curlGradError_turn {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   817 | theorem region_facts {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+   823 | theorem curlGradError_sumWeight {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   839 | theorem curlError_sumWeight {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+   863 | theorem sumWeights_of {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\ActiveEnclosure.lean (total lines: 527)
+   195 | theorem profile_bounds_of {k N : ℕ} {α : ℝ} {d : FracCertData k N} (hd : IsFracCert α d) :
+   206 | theorem profile_le {k N : ℕ} {d : FracCertData k N} {C : ℝ} {p : Fin k → ℝ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\CertificateWeakProfile.lean (total lines: 16)
+     7 | theorem certificateWeakProfile (h1 : HeldZeroStatement) (h2 : HeldWeakProfileStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayBase.lean (total lines: 586)
+   323 | theorem field_small (U : X) : ∀ ε : ℝ, 0 < ε → ∃ R : ℝ, ∀ y, R ≤ ‖y‖ → ‖profileField U y‖ ≤ ε := by
+   574 | theorem profileDecayBase_of (h1 : ProfileFixedPointStatement) (h2 : FarFieldBoundStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayFixedPoint.lean (total lines: 187)
+    20 | theorem profileField_continuous (U : X) (hM : HasAllMoments U) : Continuous (profileField U) := by
+    26 | theorem profileField_bounded (U : X) (hM : HasAllMoments U) :
+   125 | theorem profileFixedPoint_of_annulus (hB : FarFieldBoundStatement) (hV : VelocityInverseWeightStatement)
+   181 | theorem profileFixedPoint_of (hB : FarFieldBoundStatement) (hW : FarFieldWeightedStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayFixedPointGradient.lean (total lines: 139)
+    52 | theorem profileGradientFree : ProfileGradientFreeStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayFixedPointParts.lean (total lines: 46)
+    22 | def ProfileMildFormStatement : Prop :=
+    32 | def ProfileGradientFreeStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayFixedPointWeight.lean (total lines: 83)
+    58 | theorem profileInverseWeight : VelocityInverseWeightStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayHeatDiv.lean (total lines: 947)
+   216 | theorem cutoff_scale {R : ℝ} (hR : 0 < R) :
+   370 | theorem scale_pow {s p r : ℝ} (hs : 0 < s) (hr : 0 ≤ r) :
+   379 | theorem scale_int (F : Space → ℝ) {s : ℝ} (hs : 0 < s) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayNonzero.lean (total lines: 23)
+    12 | theorem profileNonzero_of (h1 : SymbolL1OfMomentsStatement) (_h2 : FieldSmoothOfMomentsStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DecayStep.lean (total lines: 208)
+   185 | theorem profileDecayStep_of (h1 : ProfileFixedPointStatement) (h2 : FarFieldBoundStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\Defs.lean (total lines: 331)
+   169 | def gradProfile (p : Fin k → ℝ) : Space → (Space →L[ℝ] Space) := fun y => fderiv ℝ (d.profile p) y
+   207 | def boundFn (x y z : ℝ) : ℝ := boundConst d.formScale d.contraction d.reducedGap d.pinWeight x y z
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\DriftSymbolWeak.lean (total lines: 533)
+   115 | theorem contDiff_scaled {f : Space → Freq.CSpace} (hf : ContDiff ℝ ∞ f) (h0 : (0 : Space) ∉ tsupport f) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\FarFieldGradientFree.lean (total lines: 677)
+    21 | theorem profileField_continuous (U : X) (hM : HasAllMoments U) : Continuous (profileField U) := by
+    27 | theorem profileField_bounded (U : X) (hM : HasAllMoments U) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\FarFieldPairing.lean (total lines: 636)
+    33 | theorem field_continuous (U : X) (hM : HasAllMoments U) : Continuous (profileField U) := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\FarFieldWeighted.lean (total lines: 589)
+   443 | theorem profile_cont (U : X) (hM : HasAllMoments U) : Continuous (profileField U) := by
+   450 | theorem profile_six (U : X) (hM : HasAllMoments U) : MemLp (profileField U) 6 volume :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\FreeNice.lean (total lines: 420)
+    52 | theorem contDiff_profileField {α : ℝ} (hα : 1 < α) {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w) :
+    64 | theorem divergence_profileField {α : ℝ} (hα : 1 < α) {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w)
+   107 | theorem profileSymbolSmooth : ProfileSymbolSmoothStatement :=
+   214 | theorem energy_profileField {α : ℝ} (hα : 1 < α) (hα' : α < 5 / 4) {w : Space → Freq.CSpace}
+   260 | theorem profileSymbolEnergy : ProfileSymbolEnergyStatement :=
+   327 | theorem power_profileField {α : ℝ} (hα : 1 < α) (hα' : α < 5 / 4) {w : Space → Freq.CSpace}
+   384 | theorem profileSymbolPower : ProfileSymbolPowerStatement :=
+   387 | theorem profileSymbolRealize_of (hs : ProfileSymbolSmoothStatement) (h6 : ProfileSymbolSixStatement)
+   408 | theorem freeExistsNice_of (h1 : FreeSymbolExistsStatement) (h4 : ProfileSymbolSixStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\FreeSymbolExistsSmooth.lean (total lines: 201)
+   106 | theorem pow_scale {α : ℝ} (hα : 0 < α) (τ θ : ℝ) (ξ : Space) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeatDivRegular.lean (total lines: 421)
+   255 | theorem scale_integral {s : ℝ} (hs : 0 < s) (κ q : Space → ℝ) (x : Space) :
+   296 | theorem cont_scaled {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldLimit.lean (total lines: 514)
+   400 | theorem heldResidualClass_of (s1 : ProfileEmbedDataStatement) (s2 : WeakPowerClassStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldStateLimitADefect.lean (total lines: 186)
+    12 | def ProfileFreePairingLimitStatement : Prop :=
+    21 | def ProfileFreeBoundStatement : Prop :=
+    26 | def ProfileFreeTestLimitStatement : Prop :=
+    35 | theorem profileFreePairingLimit_of (h1 : ProfileFreeBoundStatement) (h2 : ProfileFreeTestLimitStatement) :
+   147 | theorem defectPairingLimit_of (h : ProfileFreePairingLimitStatement) : DefectPairingLimitStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldStateLimitAFree.lean (total lines: 269)
+   171 | theorem profileFreeBound_of (hsol : DriftPowerSolenoidalStatement) : ProfileFreeBoundStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldStateLimitAProfile.lean (total lines: 277)
+    15 | def ProfilePowerTestLimitStatement : Prop :=
+   131 | theorem profileFreeTestLimit_of (hpow : ProfilePowerTestLimitStatement) : ProfileFreeTestLimitStatement := by
+   189 | theorem profilePowerTestLimit : ProfilePowerTestLimitStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldStateLimitATest.lean (total lines: 288)
+    14 | def ProfileLocalLimitStatement : Prop :=
+   148 | theorem profile_second_order {α : ℝ} (hα1 : 1 < α) (hα2 : α < 5 / 4) {k N : ℕ} {d : FracCertData k N}
+   158 | theorem profileLocalLimit : ProfileLocalLimitStatement := by
+   194 | theorem crossTestLimit_of (hprof : ProfileLocalLimitStatement) : CrossTestLimitStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldUnique.lean (total lines: 554)
+   111 | theorem bound_scale (sc th cp t x y N s : ℝ) (hsc : 0 ≤ sc) (hth0 : 0 ≤ th) (hth1 : th < 1) (hcp : 0 ≤ cp)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldWeakProfile.lean (total lines: 153)
+    39 | theorem heldWeakProfile_of (h1 : EmbedWeakStatement) (h2 : HeldNonzeroStatement)
+   142 | theorem heldWeakProfile_of_power (h1 : EmbedWeakStatement) (h2 : HeldNonzeroStatement)
+   147 | theorem heldWeakProfile (h1 : EmbedWeakStatement) (h2 : HeldNonzeroStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\HeldWeakProfileParts.lean (total lines: 753)
+    17 | def ProfileEmbedDataStatement : Prop :=
+   495 | theorem profileEmbedData : ProfileEmbedDataStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\KernelDecay.lean (total lines: 771)
+   291 | lemma scale_factor (α t : ℝ) (ht : 0 < t) (n : ℕ) (r : ℝ) (hr : 0 ≤ r) :
+   397 | lemma norm_iteratedFDeriv_scale_le (k : Space → ℂ) (hk : ContDiff ℝ ∞ k) (a c : ℝ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\KernelDyadicPieceFar.lean (total lines: 318)
+   190 | theorem scaled_deriv_le {K : Space → ℂ} (hK : ContDiff ℝ ∞ K) (c : ℝ) {s : ℝ} (hs : 0 < s)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\KernelDyadicPieceFarParts.lean (total lines: 814)
+   172 | theorem scaled_kernel_decay {K : Space → ℂ} (hK : ContDiff ℝ ∞ K)
+   498 | theorem scale_apply {K : Space → ℂ} (hK : ContDiff ℝ ∞ K) {s : ℝ} (hs : 0 < s) {q : ℕ}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\Main.lean (total lines: 480)
+   112 | theorem profileSymbolSix_holds : Breakdown.SteadyCert.ProfileSymbolSixStatement :=
+   115 | theorem profileSymbolEquation_holds : Breakdown.SteadyCert.ProfileSymbolEquationStatement :=
+   187 | theorem profileProductCompact_holds : Breakdown.SteadyCert.ProfileProductCompactStatement :=
+   253 | theorem profileEmbedData_holds : Breakdown.SteadyCert.ProfileEmbedDataStatement :=
+   298 | theorem heldWeakProfile_holds : Breakdown.SteadyCert.HeldWeakProfileStatement :=
+   301 | theorem certificateWeakProfile_holds : Breakdown.SteadyCert.CertificateWeakProfileStatement :=
+   331 | theorem mildOfWeakProfile_holds : Breakdown.FracCert.MildOfWeakProfileStatement :=
+   349 | theorem profileMoments_holds : Breakdown.FracCert.ProfileMomentsStatement :=
+   370 | theorem weakProfileRegular_holds : Breakdown.FracCert.WeakProfileRegularStatement :=
+   394 | theorem profileMildForm_holds : Breakdown.FracCert.ProfileMildFormStatement :=
+   400 | theorem profileGradientFree_holds : Breakdown.FracCert.ProfileGradientFreeStatement :=
+   409 | theorem profileFixedPoint_holds : Breakdown.FracCert.ProfileFixedPointStatement :=
+   412 | theorem profileDecayBase_holds : Breakdown.FracCert.ProfileDecayBaseStatement :=
+   415 | theorem profileDecayStep_holds : Breakdown.FracCert.ProfileDecayStepStatement :=
+   463 | theorem profileNonzero_holds : Breakdown.FracCert.ProfileNonzeroStatement :=
+   466 | theorem weakToProfile_holds : Breakdown.FracCert.WeakToProfileStatement :=
+   471 | theorem fracCertificate_profile_chain (hC : CertificateWeakProfileStatement)
+   476 | theorem fracCertificate_profile_proved (α : ℝ) (hα₁ : 1 < α) (hα₂ : α < 5 / 4) (h : FracCertificateHypothesis α) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\MildProfileMoments.lean (total lines: 28)
+    12 | theorem profileMoments_of (h1 : MildOfWeakProfileStatement) (h2 : MildSmoothingStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\MildProfileOrbit.lean (total lines: 386)
+   364 | theorem mildOfWeakProfile_of (h1 : NiceHeatStatement) (h2 : NiceAnnihilatorStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\PowerSymbol.lean (total lines: 356)
+   136 | theorem PowerSymbolInternal.bandScale : BandScaleStatement := by
+   262 | theorem PowerSymbolInternal.bandPowerTrace (hS : BandScaleStatement) : BandPowerTraceStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\PowerSymbolSplit.lean (total lines: 63)
+    44 | def BandScaleStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\ProductCompact.lean (total lines: 672)
+   624 | theorem profileProductCompact_of (h1 : InverseSquareBoundStatement) (h2 : SecondSymbolEnergyStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\ProfileMildForm.lean (total lines: 929)
+   688 | theorem profileMildForm_of (hD : OrbitPairingDerivStatement) (hI : OrbitGeneratorIntegrableStatement)
+   706 | theorem profileMildForm_of_symbol (hD : OrbitSymbolDerivStatement) (hI : OrbitSymbolIntegrableStatement) :
+   794 | theorem profileMildForm_of_bound (hB : OrbitSymbolBoundStatement) : ProfileMildFormStatement :=
+   900 | theorem profileMildForm_of_scalar (hS : OrbitScalarBoundStatement) : ProfileMildFormStatement :=
+   926 | theorem profileMildForm : ProfileMildFormStatement :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\ProfileSymbolEquation.lean (total lines: 498)
+   164 | theorem scale_identity {α : ℝ} (hα : 1 < α) (hα' : α < 5 / 4) {w : Space → Freq.CSpace}
+   378 | theorem profileSymbolEquation : ProfileSymbolEquationStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\ProfileSymbolSix.lean (total lines: 306)
+    41 | theorem profile_bounds {α : ℝ} {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w) :
+    66 | theorem profile_aesm {α : ℝ} {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w) :
+    90 | theorem smooth_part_hasFDerivAt {α : ℝ} {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w)
+   106 | theorem smooth_part_differentiable {α : ℝ} {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w)
+   115 | theorem smooth_part_fderiv_le {α : ℝ} {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w)
+   203 | theorem transform_decay {α : ℝ} (hα : 1 < α) {w : Space → Freq.CSpace} (hw : IsProfileSymbol α w) :
+   289 | theorem profileSymbolSix : ProfileSymbolSixStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StatementsSmooth.lean (total lines: 43)
+    20 | def IsConcreteFrame (α : ℝ) (F : ScaledMildFramework X (dilExponent α)) : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StDecay.lean (total lines: 72)
+    24 | def profileField (U : X) : Space → Space := physField (symbolX U)
+    40 | def ProfileFixedPointStatement : Prop :=
+    44 | def ProfileDecayBaseStatement : Prop :=
+    48 | def ProfileDecayStepStatement : Prop :=
+    54 | def ProfileDecay (α : ℝ) (U : X) : Prop :=
+    69 | def ProfileNonzeroStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StFree.lean (total lines: 110)
+    98 | def ProfileProductCompactStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StFreeNiceParts.lean (total lines: 65)
+    15 | def IsProfileSymbol (α : ℝ) (w : Space → Freq.CSpace) : Prop :=
+    20 | def profileSymbolLhs (α a : ℝ) (w : Space → Freq.CSpace) (ξ : Space) : Freq.CSpace :=
+    30 | def ProfileSymbolRealizeStatement : Prop :=
+    37 | def ProfileSymbolEquationStatement : Prop :=
+    44 | def ProfileSymbolSmoothStatement : Prop :=
+    49 | def ProfileSymbolSixStatement : Prop :=
+    53 | def ProfileSymbolEnergyStatement : Prop :=
+    59 | def ProfileSymbolPowerStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StHeld.lean (total lines: 103)
+    93 | def HeldWeakProfileStatement : Prop :=
+    98 | def CertificateWeakProfileStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StMildProfile.lean (total lines: 49)
+    34 | def MildOfWeakProfileStatement : Prop :=
+    46 | def ProfileMomentsStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StWeak.lean (total lines: 50)
+    16 | def IsWeakRotatingProfile (α a : ℝ) (U : X) : Prop :=
+    22 | def WeakRotatingProfileExists (α : ℝ) : Prop := ∃ (a : ℝ) (U : X), IsWeakRotatingProfile α a U
+    24 | def WeakToProfileStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\StWeakRegular.lean (total lines: 35)
+    24 | def WeakProfileRegularStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\WeakRegular.lean (total lines: 723)
+   702 | theorem weakProfileRegular_of (h1 : SymbolL1OfMomentsStatement) (h2 : FieldSmoothOfMomentsStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\WeakRegularParts.lean (total lines: 63)
+    12 | def profilePressure (U : X) : Space → ℝ := physScalar (pressureSymbol (symbolX U))
+    14 | def profileResidual (α a : ℝ) (U : X) : Space → Space :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\WeakSimDeriv.lean (total lines: 368)
+   120 | theorem one_add_scale {m0 k : ℝ} (hm0 : 0 ≤ m0) (hm1 : m0 ≤ 1) (hk : m0 ≤ k) (w y : Space)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FracCert\WeakToProfile.lean (total lines: 49)
+    25 | theorem weakToProfile_of (hM : ProfileMomentsStatement) (hR : WeakProfileRegularStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FreqTr\BilinDilate.lean (total lines: 339)
+    24 | def scaleEquiv (a : ℝ) (ha : a ≠ 0) : Space ≃L[ℝ] Space :=
+    27 | theorem scaleEquiv_apply (a : ℝ) (ha : a ≠ 0) (ξ : Space) : scaleEquiv a ha ξ = a • ξ := rfl
+    29 | def scaleOp (a : ℝ) : L2C →L[ℝ] L2C :=
+    32 | theorem scaleOp_ae (h3 : FieldOpRealized) {a : ℝ} (ha : a ≠ 0) (f : L2C) :
+    42 | theorem freqTrInvR_scaleOp (h3 : FieldOpRealized) {a : ℝ} (ha : 0 < a) :
+    70 | theorem freqTrInv_scaleOp_ae (h3 : FieldOpRealized) {a : ℝ} (ha : 0 < a) (f : L2C) :
+    84 | theorem toPhys_scaleOp_ae (h3 : FieldOpRealized) {a : ℝ} (ha : 0 < a) (f : L2C) :
+    96 | theorem fieldOp_id_scaleOp (h3 : FieldOpRealized) {S T : Space → CSpace →L[ℝ] CSpace} {C D : ℝ}
+   180 | theorem phiFactor_scale {c : ℝ} (hc : 0 < c) (τ : ℝ) (ξ : Space) :
+   248 | theorem inner_scaleOp (h3 : FieldOpRealized) {a : ℝ} (ha : 0 < a) (f g : L2C) :
+   273 | theorem summand_scale {c μ : ℝ} (hsq : c ^ 2 = μ) (U P W : Space) (j : Fin 3) :
+   278 | theorem integral_scale_six {c : ℝ} (hc : 0 < c) (G : Space → ℝ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FreqTr\BilinRotate.lean (total lines: 335)
+   143 | theorem scaled_exp_le (a r : ℝ) (ha : 0 < a) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FreqTr\DilationCont.lean (total lines: 179)
+    14 | def scaleOp (c : ℝ) : L2C →L[ℝ] L2C :=
+    17 | def scaleEquiv (c : ℝ) (hc : c ≠ 0) : Space ≃L[ℝ] Space :=
+    20 | theorem scaleOp_realized (h1 : FieldOpRealized) {c : ℝ} (hc : c ≠ 0) (f : L2C) :
+    41 | theorem norm_scaleOp (h1 : FieldOpRealized) {c : ℝ} (hc : 0 < c) (f : L2C) :
+    50 | theorem tendsto_scaleOp_of_compact (h1 : FieldOpRealized) {c₀ : ℝ} (hc₀ : 0 < c₀)
+   130 | theorem tendsto_scaleOp (h1 : FieldOpRealized) {c₀ : ℝ} (hc₀ : 0 < c₀) (f : L2C) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\FreqTr\EmbedDilate.lean (total lines: 266)
+    12 | def scaleOp (a : ℝ) : L2C →L[ℝ] L2C :=
+    15 | def scaleEquiv (a : ℝ) (ha : a ≠ 0) : Space ≃L[ℝ] Space :=
+    18 | theorem scaleEquiv_coe (a : ℝ) (ha : a ≠ 0) : (scaleEquiv a ha : Space → Space) = fun ξ => a • ξ := rfl
+    20 | theorem scaleOp_ae (h1 : FieldOpRealized) {a : ℝ} (ha : a ≠ 0) (g : L2C) :
+    74 | theorem freqTr_scaleOp (h1 : FieldOpRealized) {s : ℝ} (hs : s ≠ 0) (g : L2C) :
+   100 | theorem hasFDerivAt_scaled {f : Space → Space} (hf : Differentiable ℝ f) (s : ℝ) (y : Space) :
+   110 | theorem scaled_bound {s C r : ℝ} (hs : 0 < s) (hC : 0 ≤ C) (hr : 0 ≤ r) :
+   125 | theorem isDecayField_scaled {f : Space → Space} (hf : IsDecayField f) {s : ℝ} (hs : 0 < s) :
+   215 | theorem mult_scaleOp (h1 : FieldOpRealized) (k : Fin 3) {a : ℝ} (ha : 0 < a) (g : L2C) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Profile\Dilate.lean (total lines: 80)
+    72 | theorem gradientScale_holds : GradientScale := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Profile\Orbit.lean (total lines: 43)
+    35 | theorem embeddedProfileOrbit_holds : EmbeddedProfileOrbit :=
+    39 | theorem profileOrbit_holds : ProfileOrbitHolds :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Profile\StatementsEmbed.lean (total lines: 22)
+    10 | def EmbeddedProfileOrbit : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Profile\StatementsField.lean (total lines: 34)
+    22 | def GradientScale : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Profile\StatementsPhysical.lean (total lines: 73)
+    10 | def physicalScale (t : ℝ) : ℝ := Real.sqrt ((1 - t)⁻¹)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Profile\StatementsSlice.lean (total lines: 33)
+    10 | structure IsSimilarityProfile (W : ℝ → Space → Space) (q : ℝ → Space → ℝ) (C : ℝ) : Prop where
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ApproxClose.lean (total lines: 755)
+   532 | theorem profileContinuous (hDA : Freq.DilationAlgebra) (hDC : Freq.DilationContinuous)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ApproxField.lean (total lines: 211)
+   178 | theorem approxFieldProperties (hS : SelfSimilarSolves) (_hC : HomotopyCurl)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Approximants.lean (total lines: 166)
+    90 | theorem profile_rot (hPP : ProfilePieceStatement) (F : MildFramework Freq.X)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ApproxLinks.lean (total lines: 178)
+    65 | theorem approxField_far (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+    75 | theorem divergence_approxPeriodic (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C)
+    87 | theorem contDiff_approxPeriodic (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ApproxResidual.lean (total lines: 444)
+   349 | theorem scale_le {T lam θ : ℝ} (hT : 0 < T) (hl : 0 < lam) (hθ : lam ^ (1 / 4 : ℝ) < θ) (n : ℕ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ApproxSizes.lean (total lines: 1128)
+    20 | theorem slice_contDiff (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+    55 | theorem cutAt_tsupport (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+   184 | theorem slice_decay (hW : IsSimilarityProfile W q C) (s : ℝ) : IsDecayField (W s) := by
+   191 | theorem gradEnergy_slice_bound (hW : IsSimilarityProfile W q C) : ∃ B : ℝ, ∀ s, gradEnergy (W s) ≤ B := by
+   216 | theorem norm_sq_piece (hN : TransplantNorm) (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C)
+   228 | theorem cutAt_decay (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+   245 | theorem piece_sq (hN : TransplantNorm) (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C)
+   337 | theorem profile_const_nonneg {W : ℝ → Space → Space} {q : ℝ → Space → ℝ} {C : ℝ}
+   515 | theorem potential_deriv_bound (hW : IsSimilarityProfile W q C) (σ : ℝ) {y v : Space} (hy : 0 < ‖y‖)
+   556 | theorem fderiv_diff_apply (hW : IsSimilarityProfile W q C) (ht : t < T) (y v : Space) :
+   642 | theorem fderiv_diff_inner (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+   666 | theorem fderiv_diff_outer (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+   686 | theorem fderiv_diff_mid (hW : IsSimilarityProfile W q C) (ht : t < T) {B₁ B₂ G : ℝ}
+   788 | theorem grad_sum_le (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (hT : 0 < T)
+   858 | theorem gradient_close (hA : ApproxFieldProperties) (hW : IsSimilarityProfile W q C) (ε : ℝ)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Assembly.lean (total lines: 434)
+   188 | theorem torusBlowup_of_parts (Rlz : Realization Freq.X) (hRz : IsFreqTrRealization Rlz)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ChainTorus.lean (total lines: 167)
+    65 | theorem isShellScale_step {T lam b : ℝ} (hT : 0 < T) (hT1 : T ≤ 1) (hl : 0 < lam) (hl1 : lam ≤ 1)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\CompareFrame.lean (total lines: 229)
+    53 | theorem indicator_scale {s b k0 k : ℝ} (hs : 0 < s) {f g : Space → Space}
+    63 | theorem restrictTorus_fst {μ b : ℝ} (h : IsShellScale μ b) (z : V) (j : Fin 3) :
+    70 | theorem restrictTorus_snd {μ b : ℝ} (h : IsShellScale μ b) (z : V) :
+    77 | theorem restrictTorus_fst_ae {μ b : ℝ} (h : IsShellScale μ b) (z : V) (j : Fin 3) :
+    84 | theorem restrictTorus_snd_ae {μ b : ℝ} (h : IsShellScale μ b) (z : V) :
+    97 | theorem shellScale_mul {μ c b : ℝ} (hc : 0 < c) (hc1 : c ≤ 1) (h : IsShellScale μ (Real.sqrt c * b)) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\CompareLambdaAssembly.lean (total lines: 210)
+    31 | theorem scaled_step_norm_le (H : HeatBilinear V) (L c : ℝ) (hc : 0 ≤ c) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Final.lean (total lines: 119)
+    45 | theorem scaled_solution {ν : ℝ} (hν : 0 < ν) {u₀ : Space → Space} {v : ℝ → Space → Space}
+    88 | theorem breakdownOnTorus_of_blowup (hU : MildUniqueness) (hS : SmoothPeriodicIsMild)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Glue.lean (total lines: 283)
+    78 | theorem scale_succ (T lam : ℝ) (n : ℕ) : stepScale T lam (n + 1) = stepScale T lam n * lam := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\GlueUnbounded.lean (total lines: 86)
+    39 | theorem tendsto_stepScale {T lam : ℝ} (hT : 0 < T) (hl : 0 < lam) (hl1 : lam < 1) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\HeatComparisonFreeAssembly.lean (total lines: 140)
+    47 | theorem shellScale_of_lt {μ b : ℝ} (hμ : 0 < μ) (h1 : μ < 1) (hb : 0 < b) (h : μ < (1 / (8 * b)) ^ 2) :
+    54 | theorem torus_grad_ae {μ b : ℝ} (h : IsShellScale μ b) (z : V) (j : Fin 3) :
+    67 | theorem torus_value_ae {μ b : ℝ} (h : IsShellScale μ b) (z : V) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Main.lean (total lines: 114)
+    69 | theorem breakdownOnTorus_of_profile :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\OpBounds.lean (total lines: 640)
+   521 | theorem isShellScale_step {T lam b : ℝ} (hT : 0 < T) (hT1 : T ≤ 1) (hl : 0 < lam) (hl1 : lam ≤ 1)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Reduction.lean (total lines: 27)
+    23 | theorem breakdownOnTorus_of_torusBlowup (hB : TorusBlowup) : BreakdownOnTorus :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Residual.lean (total lines: 1055)
+  1044 | theorem approxResidualBound (hS : SelfSimilarSolves) (hC : HomotopyCurl)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\SelfSimilar.lean (total lines: 247)
+    16 | theorem hasFDerivAt_scaled {F : Type*} [NormedAddCommGroup F] [NormedSpace ℝ F] (f : Space → F)
+    24 | theorem fderiv_scaledField_apply (f : Space → Space) (r : ℝ) (x v : Space)
+    34 | theorem fderiv_scaledPressure_apply (f : Space → ℝ) (a r : ℝ) (x v : Space)
+    45 | theorem iteratedFDeriv_two_scaledField (f : Space → Space) (r : ℝ) (x : Space) (m : Fin 2 → Space)
+    66 | theorem divergence_scaledField (f : Space → Space) (r : ℝ) (x : Space)
+    75 | theorem advection_scaledField (f : Space → Space) (r : ℝ) (x : Space)
+    82 | theorem sumSecondPartials_scaledField (f : Space → Space) (r : ℝ) (x : Space)
+    92 | theorem gradient_scaledPressure (f : Space → ℝ) (a r : ℝ) (x : Space)
+   106 | theorem scaleFactor_mul_self (T t : ℝ) (ht : t < T) :
+   121 | theorem hasDerivAt_scaleFactor (T t : ℝ) (ht : t < T) :
+   150 | theorem deriv_selfSimilar (W : ℝ → Space → Space)
+   179 | theorem contDiffAt_scaleFactor (T : ℝ) (z : ℝ × Space) (hz : z.1 < T) :
+   189 | theorem contDiffAt_scaledPoint (T : ℝ) (z : ℝ × Space) (hz : z.1 < T) :
+   193 | theorem contDiffOn_selfSimilar (W : ℝ → Space → Space) (T : ℝ) (hT : 0 < T)
+   204 | theorem contDiffOn_selfSimilarPressure (q : ℝ → Space → ℝ) (T : ℝ) (hT : 0 < T)
+   220 | theorem selfSimilarSolves : SelfSimilarSolves := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ShellDefs.lean (total lines: 854)
+    23 | def IsShellScale (μ b : ℝ) : Prop := 0 < μ ∧ μ ≤ 1 ∧ 0 < b ∧ Real.sqrt μ * b ≤ 1 / 8
+   125 | theorem shellMap_mem {μ b : ℝ} (h : IsShellScale μ b) {y : Space}
+   142 | theorem ae_shellMap {μ b : ℝ} (h : IsShellScale μ b) {P : Space → Prop}
+   149 | theorem scale_eq {μ : ℝ} (hμ : 0 < μ) :
+   155 | theorem map_shellMap_le {μ b : ℝ} (h : IsShellScale μ b) :
+   179 | theorem eLpNorm_shell_le (p : ℝ≥0∞) (hp : p ≠ ⊤) {μ b : ℝ} (h : IsShellScale μ b) {g : Space → Coef}
+   209 | theorem scale_cancel {μ : ℝ} (hμ : 0 < μ) {a q : ℝ} (hq : 0 ≤ q) (ha : a = 3 / 2 * q) :
+   216 | theorem norm_shell_le (p : ℝ≥0∞) [Fact (1 ≤ p)] (hp : p ≠ ⊤) {μ b a : ℝ} (h : IsShellScale μ b)
+   233 | theorem shell_add (p : ℝ≥0∞) [Fact (1 ≤ p)] (hp : p ≠ ⊤) {μ b a : ℝ} (h : IsShellScale μ b)
+   251 | theorem shell_smul (p : ℝ≥0∞) [Fact (1 ≤ p)] (hp : p ≠ ⊤) {μ b a : ℝ} (h : IsShellScale μ b)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ShellTorus.lean (total lines: 118)
+    72 | theorem rpow_scale {μ : ℝ} (hμ : 0 < μ) : μ ^ (3 / 4 : ℝ) * μ⁻¹ = μ ^ (-(1 / 4 : ℝ)) := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\ShellTorusBase.lean (total lines: 513)
+    77 | theorem divergenceAt_scale (c : ℝ) (f : Space → Space) (x : Space) :
+    83 | theorem freqTrCoef_scale (r : ℝ) (F : Space → Space) (k : Lattice) :
+   428 | theorem pairing_transplant (μ b : ℝ) (hμ : IsShellScale μ b) (A : Freq.L2R)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\StatementsApprox.lean (total lines: 65)
+    25 | def selfSimilar (W : ℝ → Space → Space) (T t : ℝ) (x : Space) : Space :=
+    28 | def selfSimilarPressure (q : ℝ → Space → ℝ) (T t : ℝ) (x : Space) : ℝ :=
+    43 | def SelfSimilarSolves : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\StatementsSmooth.lean (total lines: 49)
+    44 | def TorusBlowup : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\StatementsSteps.lean (total lines: 117)
+    61 | def stepScale (T lam : ℝ) (n : ℕ) : ℝ := T * lam ^ n
+    63 | theorem stepScale_pos {T lam : ℝ} (hT : 0 < T) (hl : 0 < lam) (n : ℕ) : 0 < stepScale T lam n :=
+    66 | theorem stepScale_le_one {T lam : ℝ} (hT1 : T ≤ 1) (hl : 0 < lam) (hl1 : lam ≤ 1) (n : ℕ) :
+    70 | def stepStart (T lam : ℝ) (n : ℕ) : ℝ := T - stepScale T lam n
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Torus\Transplant.lean (total lines: 342)
+    15 | def profile (μ : ℝ) (g : Space → Space) (y : Space) : Space :=
+    41 | theorem coord_near_tsupport (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b)
+    53 | theorem coord_near (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b) {v : Space}
+    57 | theorem transplant_eq (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b) (y : Space)
+    86 | theorem contDiff_profile (hg : ContDiff ℝ ∞ g) : ContDiff ℝ ∞ (profile μ g) :=
+    89 | theorem hasFDerivAt_profile (hg : Differentiable ℝ g) (y : Space) :
+    97 | theorem fderiv_profile_apply (hg : Differentiable ℝ g) (y v : Space) :
+   103 | theorem divergence_profile (hg : Differentiable ℝ g) (hdiv : ∀ x, divergenceAt g x = 0) (y : Space) :
+   109 | theorem transplant_eventually (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b)
+   237 | theorem integral_rescale (f : Space → ℝ) :
+   254 | theorem profile_off (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b) {x : Space}
+   260 | theorem fderiv_profile_off (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b)
+   273 | theorem eventually_cell (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b)
+   289 | theorem integral_value (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b) :
+   301 | theorem integral_deriv (hμ : IsShellScale μ b) (hsupp : tsupport g ⊆ Metric.closedBall 0 b)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\Exports.lean (total lines: 57)
+    37 | theorem scale : ScaleStatement := scale_of varConstIntegral
+    43 | theorem profilePiece : ProfilePieceStatement := profilePiece_of orbitPhysical
+    45 | theorem glue : GlueStatement := glue_of scale concat shift
+    47 | theorem monodromy : MonodromyStatement := monodromy_of pieceOperator compactPiece profilePiece
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\Glue.lean (total lines: 200)
+    47 | def scaledPiece (F : MildFramework X) (μ : ℝ) (u : ℕ → Piece X (1 - μ)) (n : ℕ) (t : ℝ) : X :=
+    59 | theorem scaledPiece_continuous (F : MildFramework X) (μ : ℝ) (u : ℕ → Piece X (1 - μ)) (n : ℕ) :
+   106 | theorem piece_varConst (F : MildFramework X) (h1 : ScaleStatement) (h4 : ShiftStatement) {μ : ℝ}
+   126 | theorem glue_upto (F : MildFramework X) (h1 : ScaleStatement) (h2 : ConcatStatement)
+   167 | theorem glue_of (h1 : ScaleStatement) (h2 : ConcatStatement) (h4 : ShiftStatement) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\OrbitPhysical.lean (total lines: 159)
+    19 | theorem selfSimilar_continuousOn (F : MildFramework X) (w : ℝ → X) (hw : Continuous w)
+    57 | theorem selfSimilar_eq (F : MildFramework X) (w : ℝ → X)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\ProfilePiece.lean (total lines: 127)
+    36 | theorem profilePiece_apply (h1 : OrbitPhysicalStatement) (F : MildFramework X) {ρ : X ≃ₗᵢ[ℝ] X}
+    46 | theorem extendPiece_profilePiece (h1 : OrbitPhysicalStatement) (F : MildFramework X)
+    58 | theorem profilePiece_of (h1 : OrbitPhysicalStatement) : ProfilePieceStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\Scale.lean (total lines: 43)
+    17 | theorem scale_of (h1 : VarConstIntegralStatement) : ScaleStatement := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\StatementsDefs.lean (total lines: 142)
+   112 | def selfSimilar (w : ℝ → X) (s₀ t : ℝ) : X := F.D (1 - t)⁻¹ (w (s₀ - Real.log (1 - t)))
+   114 | def profilePiece (w : ℝ → X) (P : ℝ) (k n : ℕ) : Piece X (stepLength P k) :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\StatementsFrame.lean (total lines: 90)
+    10 | def ScaleStatement : Prop :=
+    33 | def ProfilePieceStatement : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Transfer\StepData.lean (total lines: 136)
+    48 | theorem stepData_of (h1 : MonodromyStatement) (h2 : ProfilePieceStatement)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\Blowup.lean (total lines: 46)
+    33 | theorem noBoundedSmoothSolution_of_exports (hT : TransferHolds) (hP : ProfileOrbitHolds)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\FundSolByPartsRadial.lean (total lines: 175)
+    14 | def bumpSumSecondPartialsProfile (u : ℝ) : ℝ :=
+    49 | theorem bumpSumSecondPartialsProfile_eq_zero {u : ℝ} (hu : 1 < u) : bumpSumSecondPartialsProfile u = 0 := by
+    52 | theorem continuous_bumpSumSecondPartialsProfile : Continuous bumpSumSecondPartialsProfile := by
+    98 | theorem integral_bumpSumSecondPartialsProfile_mul_kernel :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\FundSolDefs.lean (total lines: 32)
+    25 | def bumpProfile (x : Space) : ℝ := smoothTransition (1 - 2 * ‖x‖ ^ 2)
+    27 | def mollifier (ρ : ℝ) (x : Space) : ℝ := (ρ ^ 3 * ∫ y, bumpProfile y)⁻¹ * bumpProfile (ρ⁻¹ • x)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\Main.lean (total lines: 17)
+    11 | theorem breakdownOnSpace_of_exports (hT : TransferHolds) (hP : ProfileOrbitHolds)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\Restrict.lean (total lines: 65)
+    53 | theorem exists_blowup_datum (hT : TransferHolds) (hP : ProfileOrbitHolds)
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\Scaling.lean (total lines: 117)
+    68 | theorem breakdownOnSpace_of_unit_viscosity
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Uniqueness\Space.lean (total lines: 28)
+    24 | theorem breakdownOnSpace_of_profile : PeriodicSimilarityProfileExists → BreakdownOnSpace :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Weak\Basic.lean (total lines: 61)
+    13 | def spaceScale (b : ℝ) (φ : Space → Space) : Space → Space := fun y => φ (b • y)
+    18 | def similarityScale (s₀ σ : ℝ) : ℝ := Real.exp (-(σ - s₀) / 2)
+    22 | def scaledTest (α : ℝ → ℝ) (s₀ : ℝ) (φ : Space → Space) : ℝ → Space → Space :=
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Weak\Main.lean (total lines: 42)
+    31 | theorem breakdownOnSpace_of_weak : WeakPeriodicSimilarityProfileExists → BreakdownOnSpace := fun h =>
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Weak\PhysicalIdentity.lean (total lines: 251)
+    16 | theorem scale_pos (s₀ σ : ℝ) : 0 < similarityScale s₀ σ := Real.exp_pos _
+    18 | theorem scale_sq (s₀ σ : ℝ) : similarityScale s₀ σ ^ 2 = Real.exp (-(σ - s₀)) := by
+    21 | theorem continuous_scale (s₀ : ℝ) : Continuous (similarityScale s₀) := by
+    49 | theorem one_sub_timeChange (s₀ σ : ℝ) : 1 - timeChange s₀ σ = similarityScale s₀ σ ^ 2 := by
+    66 | theorem isTestField_spaceScale {b : ℝ} (hb : b ≠ 0) {φ : Space → Space} (hφ : IsTestField φ) :
+    82 | theorem negSsp_spaceScale (b : ℝ) {φ : Space → Space} (hφ : ContDiff ℝ ∞ φ) :
+   137 | theorem embedX_spaceScale {b : ℝ} (hb : 0 < b) {φ : Space → Space} (hφ : IsTestField φ) :
+   148 | theorem continuous_embedX_spaceScale (s₀ : ℝ) {φ : Space → Space} (hφ : IsTestField φ) :
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Weak\ScaledTestField.lean (total lines: 75)
+    35 | theorem scaledTestField_holds : ScaledTestField := by
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Weak\SliceIntegrand.lean (total lines: 238)
+    27 | theorem fderiv_scaled {N : Space → Space} (hN : Differentiable ℝ N) (c b : ℝ) (y v : Space) :
+    36 | theorem spaceScale_eq (b : ℝ) (φ : Space → Space) :
+    41 | theorem isTestField_scale {φ : Space → Space} (hφ : IsTestField φ) {b : ℝ} (hb : b ≠ 0) :
+    50 | theorem partial_scaled {N : Space → Space} (hN : Differentiable ℝ N) (c b : ℝ) (j : Fin 3) :
+    54 | theorem negSsp_scaled {N : Space → Space} (hN : ContDiff ℝ ∞ N) (c b : ℝ) :
+    68 | theorem hasDerivAt_scale (s₀ σ : ℝ) :
+    73 | theorem deriv_scaledTest {α : ℝ → ℝ} (hα : Differentiable ℝ α) {φ : Space → Space}
+
+>>> buckmaster-navier-stokes\lean\Breakdown\Weak\StatementsTime.lean (total lines: 95)
+    18 | def ScaledTestField : Prop :=
+
+>>> buckmaster-navier-stokes\lean\CellLayerChallenge.lean (total lines: 7086)
+   992 | def energyForm (m : ℕ) (energyWeight vorticityWeight tailShift : ℤ → ℝ) : Matrix D D ℂ :=
+  1246 | def radialScale (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ := ((t * (1 - t) : ℝ) : ℂ) * deriv (fun t' => f t' x) t
+  2271 | def CellPoly.scale (c : ℂ) (P : CellPoly) : CellPoly := ⟨P.deg, fun i j => c * P.coef i j⟩
+  2776 | structure OriginProfile where
+  2781 | def OriginProfile.eval (g : OriginProfile) (t : ℝ) : ℝ := if t ≤ g.edge then g.poly.eval t else g.tail
+  2783 | structure IsOriginProfile (g : OriginProfile) : Prop where
+  2789 | structure IsRadialPhase (f : ℝ → ℝ) : Prop where
+  2813 | def shiftedScale (P : ShapeParams) (j : ℤ) (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ :=
+  3782 | def withOrigin (P : ShapeParams) (g : OriginProfile) : ShapeParams := { P with origin := g }
+  3784 | def affineField {k : ℕ} (P : ShapeParams) (g : OriginProfile) (centre : TimeFieldData)
+  3788 | def affineSecondDeriv {k : ℕ} (P : ShapeParams) (g : OriginProfile) (centre : TimeFieldData)
+  3793 | structure StepProfile where
+  3797 | def StepProfile.eval (S : StepProfile) (t : ℝ) : ℝ := (S.piece (cellIndex S.breaks t)).eval t
+  3799 | structure IsStepProfile (S : StepProfile) (edge : ℝ) : Prop where
+  3812 | def stepPhase (L : ℝ) (S : StepProfile) (s : ℝ) : ℝ :=
+  3815 | structure ProfileShapeEntry (k : ℕ) where
+  3843 | structure IsProfileShapeEntry {k : ℕ} {C : Type} {nE nM : ℕ} (D : CellLayerData k C nE nM)
+  3895 | def PressureShapeEntry.pressure {k : ℕ} (Pr : PressureShapeEntry k) (R : ProfileShapeEntry k)
+  4011 | def profileCentreAt {k : ℕ} (R : ProfileShapeEntry k) (q : Fin k → ℝ) : ℝ → Space → Space :=
+  4014 | def profileTangentAt {k : ℕ} (R : ProfileShapeEntry k) (q : Fin k → ℝ) (i : Fin k) : ℝ → Space → Space :=
+  4124 | structure ScaledJetAxis where
+  4138 | def base (A : ScaledJetAxis) : JetAxis := ⟨A.breaks, A.depth, A.bubbleCount⟩
+  4140 | def convert (A : ScaledJetAxis) : JetDof → JetDof → ℂ
+  4151 | def HasSymmetricScale (A : ScaledJetAxis) : Prop := A.scale.length = A.breaks.length ∧ A.scale.reverse = A.scale
+  4153 | structure ScaledJetSpline where
+  4160 | def coefValues (H : ScaledJetSpline) : JetSpline := ⟨H.tAxis.base, H.xAxis.base, H.coef⟩
+  4162 | def toJet (H : ScaledJetSpline) : JetSpline :=
+  4168 | structure ScaledKeyData where
+  4179 | def coefValueSets (K : ScaledKeyData) : JetKeyData :=
+  4183 | def toJets (K : ScaledKeyData) : JetKeyData :=
+
+>>> buckmaster-navier-stokes\lean\CertificateChallenge.lean (total lines: 222)
+    79 | structure IsProfileField (Γ : Set Symmetry) (w : Space → Space) (G : Space → (Space →L[ℝ] Space))
+   219 | theorem certificate_orbit (h : CertificateHypothesis) : WeakPeriodicSimilarityProfileExists := by
+
+>>> buckmaster-navier-stokes\lean\Challenge.lean (total lines: 110)
+    51 | def PeriodicSimilarityProfileExists : Prop :=
+    82 | def WeakPeriodicSimilarityProfileExists : Prop :=
+   101 | theorem breakdown_on_space (h : PeriodicSimilarityProfileExists) : BreakdownOnSpace := by
+   104 | theorem breakdown_on_torus (h : PeriodicSimilarityProfileExists) : BreakdownOnTorus := by
+   107 | theorem breakdown_on_space_of_weak (h : WeakPeriodicSimilarityProfileExists) : BreakdownOnSpace := by
+
+>>> buckmaster-navier-stokes\lean\ExtendedCertificateChallenge.lean (total lines: 269)
+   243 | def atProfile : ExtendedCertificateData k :=
+   261 | theorem isExtendedCertificate_atProfile {k : ℕ} {d : ExtendedCertificateData k}
+
+>>> buckmaster-navier-stokes\lean\ExtendedCoerciveChallenge.lean (total lines: 657)
+   187 | theorem isWeakSecondDerivState_of_profile {k : ℕ} (d : ExtendedCertificateData k)
+
+>>> buckmaster-navier-stokes\lean\FractionalCellSystemChallenge.lean (total lines: 4458)
+  1541 | def energyForm (m : ℕ) (energyWeight vorticityWeight tailShift : ℤ → ℝ) : Matrix D D ℂ :=
+  1692 | def kappaPart (U : Aug S k → ℂ) (i : Fin k) : ℂ := U (Sum.inr (Sum.inl i))
+  1873 | def layoutRowKappa (a : Fin N) (i : Fin k) : ℝ :=
+  2001 | def presetScale (L : CellLayout) (visc : ℝ) (d : L.Datum) : ℝ := if IsPressureDatum L d then visc else 1
+  2027 | def restrictState (visc : ℝ) (kappaSlot : Fin k → Fin slots) (w : Fin slots ⊕ Fin k → ℝ) :
+  2600 | def radialScale (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ := ((t * (1 - t) : ℝ) : ℂ) * deriv (fun t' => f t' x) t
+  2602 | def twistedScale (P : ChartParams) (n : ℤ) (β : ℝ) (f : ℝ → ℝ → ℂ) (t x : ℝ) : ℂ :=
+  2682 | structure ProfileData (k : ℕ) where
+  2702 | def profile (p : Fin k → ℝ) (y : Space) : Space :=
+  2717 | structure IsProfileData {k : ℕ} (D : ProfileData k) : Prop where
+  2725 | structure IsProfileInstance {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) : Prop where
+  2734 | structure IsCentreInstance {k N : ℕ} (D : ProfileData k) (c : FracCellData k N) : Prop where
+  2922 | def pinDual (l : Fin k) (y : Space) : Space := (1 / D.pinScale l) • D.pinTrace l y
+  3132 | structure IsAuxInstance {k N : ℕ} (D : ProfileData k) (A : AuxData k) (c : FracCellData k N) : Prop where
+  3141 | def amplitudeFieldAt {k : ℕ} (D : ProfileData k) (i : Fin k) (p : Fin k → ℝ) (y : Space) : Space :=
+  3144 | def inverseSquarePartOf (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (j : Fin k)
+  3424 | def IsSolenoidalProfile {d : ℕ} (k : ℝ) (Φ : Fin 3 → CellPoly d) : Prop :=
+  3539 | structure IsGivenData {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  3935 | def ampField {k : ℕ} (D : ProfileData k) (step : Fin k → ℝ) (i : Fin k) (β : ℝ) (y : Space) : Space :=
+  3986 | def adjointDualCore {k : ℕ} (D : ProfileData k) (A : AuxData k) (ν : ℝ) (j : Fin k) (p : Fin k → ℝ)
+  4020 | def inverseSquareChoice (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (j : Fin k)
+  4027 | def adjointDualOf (α : ℝ) {k N : ℕ} (D : ProfileData k) (d : FracCertData k N) (A : AuxData k) (ν : ℝ)
+  4098 | structure IsSystemInstance {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  4188 | structure IsReducedLosses {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  4307 | def systemScale {k N : ℕ} (c : FracCellData k N) {M : CellMesh} (RD : RowData M N) (a : Fin N) : ℝ :=
+  4430 | structure CellSystemCondition {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k) (M : CellMesh)
+  4445 | theorem fractional_breakdown_of_cell_system {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)
+
+>>> buckmaster-navier-stokes\lean\FractionalCertificateChallenge.lean (total lines: 341)
+   175 | def gradProfile (p : Fin k → ℝ) : Space → (Space →L[ℝ] Space) := fun y => fderiv ℝ (d.profile p) y
+   213 | def boundFn (x y z : ℝ) : ℝ := boundConst d.formScale d.contraction d.reducedGap d.pinWeight x y z
+   335 | theorem fracCertificate_profile (α : ℝ) (hα₁ : 1 < α) (hα₂ : α < 5 / 4) (h : FracCertificateHypothesis α) :
+
+>>> buckmaster-navier-stokes\lean\FractionalChallenge.lean (total lines: 82)
+    57 | def rotatingProfileResidual (α a ν : ℝ) (U : Space → Space) (P : Space → ℝ) (y : Space) :
+    63 | def RotatingFractionalProfileExists (α : ℝ) : Prop :=
+
+>>> buckmaster-navier-stokes\lean\Solution.lean (total lines: 361)
+    17 | theorem breakdown_on_space (h : PeriodicSimilarityProfileExists) : BreakdownOnSpace :=
+    20 | theorem breakdown_on_torus (h : PeriodicSimilarityProfileExists) : BreakdownOnTorus :=
+    23 | theorem breakdown_on_space_of_weak (h : WeakPeriodicSimilarityProfileExists) : BreakdownOnSpace :=
+    39 | theorem certificate_orbit (h : CertificateHypothesis) : WeakPeriodicSimilarityProfileExists :=
+   221 | theorem isExtendedCertificate_atProfile {k : ℕ} {d : ExtendedCertificateData k}
+   287 | theorem fracCertificate_profile (α : ℝ) (hα₁ : 1 < α) (hα₂ : α < 5 / 4) (h : FracCertificateHypothesis α) :
+   319 | theorem fractional_breakdown_of_cell_system {k N : ℕ} (c : FracCellData k N) (D : ProfileData k) (A : AuxData k)

@@ -1,0 +1,23 @@
+{
+  "benchmark_name": "Lean4-PDE-Benchmark",
+  "version": "3.2",
+  "previous_version_count": 488,
+  "new_bridge_declarations_extracted": 146,
+  "new_unique_records_added": 146,
+  "total_records_v3_2": 634,
+  "bridge_files_count": 27,
+  "bridge_declarations_by_kind": {
+    "theorem": 97,
+    "abbrev": 7,
+    "def": 35,
+    "structure": 6,
+    "lemma": 1
+  },
+  "bridge_declarations_by_domain": {
+    "functional_inequalities_and_sobolev": 36,
+    "blowup_suppression_and_bkm": 32,
+    "pde_energy_and_regularity_estimates": 55,
+    "numerical_ai_and_quantum_gravity_bridges": 23
+  },
+  "output_jsonl": "C:\\Users\\WB\\Desktop\\Sintiez\\experiments\\results\\exp81_90_benchmark_v3_2.jsonl"
+}

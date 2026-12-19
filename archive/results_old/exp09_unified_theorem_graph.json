@@ -1,0 +1,214 @@
+{
+  "total_nodes": 65789,
+  "total_edges": 576288,
+  "cross_repo_edges": 148432,
+  "by_repo": {
+    "NavierStokesMathlib": 555,
+    "NavierStokesAndEuler": 37791,
+    "buckmaster-navier-stokes": 27341,
+    "LeanMillenniumPrizeProblems": 54,
+    "SintiezBridges": 48
+  },
+  "sample_cross_edges": [
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "a",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "V",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "E",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "u",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "nu",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "alpha",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "VorticityField",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "theta",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "L",
+      "cross_repo": true
+    },
+    {
+      "source": "GrandUnifiedAllLayersSystem",
+      "target": "VelocityField",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "wavePhase",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "a",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "V",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "E",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "S",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "u",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "nu",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "alpha",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "VorticityField",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "f",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "theta",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "L",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "T",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_all_layers_theorem",
+      "target": "VelocityField",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "a",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "E",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "u",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "gamma",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "nu",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "congr",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "alpha",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "VorticityField",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "theta",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "M",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "L",
+      "cross_repo": true
+    },
+    {
+      "source": "witness_grand_unified_all_layers",
+      "target": "VelocityField",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_closed_pde_master_theorem",
+      "target": "a",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_closed_pde_master_theorem",
+      "target": "V",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_closed_pde_master_theorem",
+      "target": "E",
+      "cross_repo": true
+    },
+    {
+      "source": "grand_unified_closed_pde_master_theorem",
+      "target": "u",
+      "cross_repo": true
+    }
+  ]
+}

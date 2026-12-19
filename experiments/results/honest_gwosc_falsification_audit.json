@@ -1,0 +1,143 @@
+{
+  "pairs_analyzed": 15,
+  "total_lnB_on_conformal": 0.006,
+  "total_lnB_off_control": -0.016,
+  "total_lnB_unregularized_echo": -26.929,
+  "events": [
+    {
+      "event": "GW150914",
+      "mass_solar": 62.0,
+      "dt_echo_ms": 111.82,
+      "alpha_pred": 0.0387,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -2.57
+    },
+    {
+      "event": "GW151226",
+      "mass_solar": 20.8,
+      "dt_echo_ms": 37.07,
+      "alpha_pred": 0.1154,
+      "lnB_on_conformal": 0.014,
+      "lnB_off_control": -0.007,
+      "lnB_on_unregularized_echo": 0.374
+    },
+    {
+      "event": "GW170104",
+      "mass_solar": 48.7,
+      "dt_echo_ms": 87.6,
+      "alpha_pred": 0.0493,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -1.981
+    },
+    {
+      "event": "GW170729",
+      "mass_solar": 80.3,
+      "dt_echo_ms": 145.23,
+      "alpha_pred": 0.0299,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.0,
+      "lnB_on_unregularized_echo": -2.613
+    },
+    {
+      "event": "GW170809",
+      "mass_solar": 56.4,
+      "dt_echo_ms": 101.61,
+      "alpha_pred": 0.0426,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -2.379
+    },
+    {
+      "event": "GW170814",
+      "mass_solar": 53.2,
+      "dt_echo_ms": 95.79,
+      "alpha_pred": 0.0451,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -1.559
+    },
+    {
+      "event": "GW170823",
+      "mass_solar": 65.6,
+      "dt_echo_ms": 118.38,
+      "alpha_pred": 0.0366,
+      "lnB_on_conformal": 0.0,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -0.806
+    },
+    {
+      "event": "GW190412",
+      "mass_solar": 37.3,
+      "dt_echo_ms": 66.9,
+      "alpha_pred": 0.0643,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.002,
+      "lnB_on_unregularized_echo": -1.542
+    },
+    {
+      "event": "GW190519",
+      "mass_solar": 106.0,
+      "dt_echo_ms": 192.29,
+      "alpha_pred": 0.0226,
+      "lnB_on_conformal": -0.0,
+      "lnB_off_control": -0.0,
+      "lnB_on_unregularized_echo": -1.259
+    },
+    {
+      "event": "GW190521_4096s",
+      "mass_solar": 142.0,
+      "dt_echo_ms": 258.42,
+      "alpha_pred": 0.0169,
+      "lnB_on_conformal": -0.0,
+      "lnB_off_control": -0.0,
+      "lnB_on_unregularized_echo": -2.394
+    },
+    {
+      "event": "GW190521_32s",
+      "mass_solar": 142.0,
+      "dt_echo_ms": 258.42,
+      "alpha_pred": 0.0169,
+      "lnB_on_conformal": -0.0,
+      "lnB_off_control": -0.0,
+      "lnB_on_unregularized_echo": -2.146
+    },
+    {
+      "event": "GW190602",
+      "mass_solar": 110.0,
+      "dt_echo_ms": 199.63,
+      "alpha_pred": 0.0218,
+      "lnB_on_conformal": 0.0,
+      "lnB_off_control": -0.0,
+      "lnB_on_unregularized_echo": -0.94
+    },
+    {
+      "event": "GW190706",
+      "mass_solar": 104.0,
+      "dt_echo_ms": 188.62,
+      "alpha_pred": 0.0231,
+      "lnB_on_conformal": -0.0,
+      "lnB_off_control": -0.0,
+      "lnB_on_unregularized_echo": -2.474
+    },
+    {
+      "event": "GW190828",
+      "mass_solar": 56.2,
+      "dt_echo_ms": 101.25,
+      "alpha_pred": 0.0427,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -2.319
+    },
+    {
+      "event": "GW200129_32s",
+      "mass_solar": 60.2,
+      "dt_echo_ms": 108.54,
+      "alpha_pred": 0.0399,
+      "lnB_on_conformal": -0.001,
+      "lnB_off_control": -0.001,
+      "lnB_on_unregularized_echo": -2.321
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+{
+  "theorem_graph_stats": {
+    "total_theorems_and_lemmas": 59434,
+    "directed_theorem_dependencies": 140491,
+    "regularity_active_theorems": 246,
+    "blowup_active_theorems": 46209
+  },
+  "top_20_theorem_bridge_candidates": [
+    {
+      "rank": 1,
+      "regularity_theorem": "NavierStokesMathlib::lqcAreaGap_pos",
+      "blowup_theorem": "NavierStokesAndEuler::theta",
+      "adamic_adar_score": 3.5324,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::lqc_holonomy_implies_density_bound",
+        "NavierStokesMathlib::derive_lqc_friedmann_bounce_from_holonomy",
+        "NavierStokesMathlib::witness_lqc_holonomy_bounce"
+      ]
+    },
+    {
+      "rank": 2,
+      "regularity_theorem": "NavierStokesMathlib::lqcCriticalDensity_pos",
+      "blowup_theorem": "NavierStokesAndEuler::theta",
+      "adamic_adar_score": 2.6036,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::toConformalEinsteinBounceSystem",
+        "NavierStokesMathlib::witness_lqc_holonomy_bounce",
+        "NavierStokesMathlib::witness_dynamic_lqc_bounce"
+      ]
+    },
+    {
+      "rank": 3,
+      "regularity_theorem": "NavierStokesMathlib::exists_nontrivial_constructive_spectral_witness",
+      "blowup_theorem": "NavierStokesAndEuler::contDiff_apply",
+      "adamic_adar_score": 2.2529,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::witnessSolenoidal_palinstrophy_le_exp",
+        "NavierStokesMathlib::witnessSolenoidal_smooth",
+        "NavierStokesMathlib::witnessSolenoidal_poincare"
+      ]
+    },
+    {
+      "rank": 4,
+      "regularity_theorem": "NavierStokesMathlib::exists_nontrivial_grand_unified_witness",
+      "blowup_theorem": "NavierStokesAndEuler::contDiff_apply",
+      "adamic_adar_score": 2.2529,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::witnessSolenoidal_palinstrophy_le_exp",
+        "NavierStokesMathlib::witnessSolenoidal_smooth",
+        "NavierStokesMathlib::witnessSolenoidal_poincare"
+      ]
+    },
+    {
+      "rank": 5,
+      "regularity_theorem": "NavierStokesMathlib::enstrophy_nonneg",
+      "blowup_theorem": "NavierStokesAndEuler::energy_balance",
+      "adamic_adar_score": 2.064,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::witness_self_consistent_hydro_ricci",
+        "NavierStokesMathlib::axial_stretch_induces_radial_neck_collapse"
+      ]
+    },
+    {
+      "rank": 6,
+      "regularity_theorem": "NavierStokesMathlib::spectralCubePoissonSolver",
+      "blowup_theorem": "buckmaster-navier-stokes::change",
+      "adamic_adar_score": 1.877,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::spectralLeray_orthogonal_L2",
+        "NavierStokesMathlib::exists_nontrivial_grand_unified_witness",
+        "NavierStokesMathlib::grad_spectralPoissonSolver_eq_fourier_series"
+      ]
+    },
+    {
+      "rank": 7,
+      "regularity_theorem": "NavierStokesMathlib::master_geometric_zeta_regularity",
+      "blowup_theorem": "buckmaster-navier-stokes::int_weighted",
+      "adamic_adar_score": 1.6316,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::local_conformal_dissipation_coercivity",
+        "NavierStokesMathlib::construct_and_verify_geometric_zeta_bridge"
+      ]
+    },
+    {
+      "rank": 8,
+      "regularity_theorem": "NavierStokesMathlib::master_geometric_zeta_regularity",
+      "blowup_theorem": "NavierStokesAndEuler::energy_balance",
+      "adamic_adar_score": 1.6316,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::local_conformal_dissipation_coercivity",
+        "NavierStokesMathlib::construct_and_verify_geometric_zeta_bridge"
+      ]
+    },
+    {
+      "rank": 9,
+      "regularity_theorem": "SintiezBridges::witness_water_planck_core_active",
+      "blowup_theorem": "NavierStokesAndEuler::witness",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "SintiezBridges::effective_viscosity_exceeds_any_bound"
+      ]
+    },
+    {
+      "rank": 10,
+      "regularity_theorem": "SintiezBridges::witness_agmon_sine_mode_strict_slack",
+      "blowup_theorem": "buckmaster-navier-stokes::scaling",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "SintiezBridges::poincareCubeConstant_unit_torus"
+      ]
+    },
+    {
+      "rank": 11,
+      "regularity_theorem": "SintiezBridges::witness_agmon_sine_mode_strict_slack",
+      "blowup_theorem": "NavierStokesAndEuler::constant",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "SintiezBridges::poincareCubeConstant_scaling"
+      ]
+    },
+    {
+      "rank": 12,
+      "regularity_theorem": "SintiezBridges::witness_agmon_sine_mode_strict_slack",
+      "blowup_theorem": "NavierStokesAndEuler::witness",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "SintiezBridges::agmon1DConstant_sq"
+      ]
+    },
+    {
+      "rank": 13,
+      "regularity_theorem": "SintiezBridges::witness_sine_fundamental_mode_bounds",
+      "blowup_theorem": "NavierStokesAndEuler::witness",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "SintiezBridges::agmon_h1_sobolev_linfty_bound"
+      ]
+    },
+    {
+      "rank": 14,
+      "regularity_theorem": "NavierStokesMathlib::einsteinCoupling_pos",
+      "blowup_theorem": "NavierStokesAndEuler::theta",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::derive_lqc_friedmann_bounce_from_holonomy",
+        "NavierStokesMathlib::lqc_holonomy_implies_density_bound"
+      ]
+    },
+    {
+      "rank": 15,
+      "regularity_theorem": "NavierStokesMathlib::coupled_enstrophy_deriv_nonpos",
+      "blowup_theorem": "NavierStokesAndEuler::energy_balance",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::conformal_dissipation_coercivity"
+      ]
+    },
+    {
+      "rank": 16,
+      "regularity_theorem": "NavierStokesMathlib::grand_unified_constructive_spectral_regularity",
+      "blowup_theorem": "NavierStokesAndEuler::energy_balance",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::toGrandUnifiedPlanckSystem"
+      ]
+    },
+    {
+      "rank": 17,
+      "regularity_theorem": "NavierStokesMathlib::div_curl_eq_zero",
+      "blowup_theorem": "buckmaster-navier-stokes::change",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::schwarz_partial_comm"
+      ]
+    },
+    {
+      "rank": 18,
+      "regularity_theorem": "NavierStokesMathlib::agmon_1d_from_fundamental_theorem_of_calculus",
+      "blowup_theorem": "NavierStokesAndEuler::continuousOn",
+      "adamic_adar_score": 1.4427,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::witness_agmon_1d_from_ftc"
+      ]
+    },
+    {
+      "rank": 19,
+      "regularity_theorem": "NavierStokesMathlib::planckLength_pos",
+      "blowup_theorem": "NavierStokesAndEuler::theta",
+      "adamic_adar_score": 1.4422,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::grand_unified_all_layers_theorem",
+        "NavierStokesMathlib::lqc_hydro_energy_subcritical_bound",
+        "NavierStokesMathlib::unified_lqc_ricci_navier_stokes_regularity"
+      ]
+    },
+    {
+      "rank": 20,
+      "regularity_theorem": "NavierStokesMathlib::einstein_gravitational_bounce_at_critical_density",
+      "blowup_theorem": "NavierStokesAndEuler::theta",
+      "adamic_adar_score": 1.3017,
+      "shared_bridge_witnesses": [
+        "NavierStokesMathlib::grand_unified_all_layers_theorem",
+        "NavierStokesMathlib::grand_unified_closed_pde_master_theorem",
+        "NavierStokesMathlib::unified_lqc_ricci_navier_stokes_regularity"
+      ]
+    }
+  ]
+}

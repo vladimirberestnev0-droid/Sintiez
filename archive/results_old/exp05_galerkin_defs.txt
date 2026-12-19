@@ -1,0 +1,2408 @@
+================================================================================
+ OWN: NavierStokesMathlib/NavierStokesMathlib/Layer2_SpectralGalerkin/GalerkinODEs/ExplicitGalerkinPicard.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import Mathlib.Data.NNReal.Basic
+   3 | import Mathlib.Analysis.ODE.PicardLindelof
+   4 | import Mathlib.Analysis.InnerProductSpace.PiL2
+   5 | import Mathlib.Analysis.SpecialFunctions.Log.Basic
+   6 | import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+   7 | import Mathlib.Tactic.Linarith
+   8 | import Mathlib.Tactic.Ring
+   9 | import Mathlib.Tactic.Positivity
+  10 | import NavierStokesMathlib.Layer2_SpectralGalerkin.GalerkinODEs.GalerkinExistence
+  11 | namespace NavierStokesExplicitGalerkin
+  12 | 
+  13 | open Set MeasureTheory NNReal NavierStokesGalerkinExistence
+  14 | 
+  15 | 
+  16 | -- ============================================================================
+  17 | -- 1. ЯВНЫЙ КОНФОРМНО-ПЛАНКОВСКИЙ ОПЕРАТОР ГАЛЁРКИНА F_N(ω) В ПРОСТРАНСТВЕ МОД
+  18 | -- ============================================================================
+  19 | 
+  20 | /-- Конформный фактор в пространстве галёркинских мод: φ_N²(ω) = 1 + κ ‖ω‖² ln(1 + ‖ω‖²) -/
+  21 | noncomputable def galerkinConformalFactor (N : ℕ) (kappa : ℝ) (ω : GalerkinSpace N) : ℝ :=
+  22 |   1 + kappa * ‖ω‖ ^ 2 * Real.log (1 + ‖ω‖ ^ 2)
+  23 | 
+  24 | /-- Явный конечномерный оператор галёркинской системы ОДУ dω/dt = F_N(ω):
+  25 |     (F_N(ω))_i = -ν · φ_N²(ω) · λ_i · ω_i + (B_N(ω))_i -/
+  26 | noncomputable def explicitGalerkinRHS (N : ℕ)
+  27 |     (nu kappa : ℝ) (eig : Fin N → ℝ)
+  28 |     (B_nonlin : GalerkinSpace N → GalerkinSpace N)
+  29 |     (ω : GalerkinSpace N) : GalerkinSpace N :=
+  30 |   WithLp.toLp 2 (fun i : Fin N =>
+  31 |     -nu * galerkinConformalFactor N kappa ω * eig i * ω i + B_nonlin ω i)
+  32 | 
+  33 | /-- Кинетическая энергия галёркинского состояния: E_N(t) = (1/2) ∑_i ω_i(t)² -/
+  34 | noncomputable def galerkinEnergy (N : ℕ) (ω : GalerkinSpace N) : ℝ :=
+  35 |   (1 / 2 : ℝ) * ∑ i : Fin N, (ω i) ^ 2
+  36 | 
+  37 | /-- Конформная вязкая диссипация: D_conf,N(t) = ν · φ_N²(ω(t)) · ∑_i λ_i ω_i(t)² -/
+  38 | noncomputable def galerkinConfDissipation (N : ℕ)
+  39 |     (nu kappa : ℝ) (eig : Fin N → ℝ) (ω : GalerkinSpace N) : ℝ :=
+  40 |   nu * galerkinConformalFactor N kappa ω * ∑ i : Fin N, eig i * (ω i) ^ 2
+  41 | 
+  42 | -- ============================================================================
+  43 | -- 2. ДОКАЗАТЕЛЬСТВО ЛОКАЛЬНОЙ ЛИПШИЦЕВОСТИ КОНФОРМНОГО ФАКТОРА НА ШАРЕ
+  44 | -- ============================================================================
+  45 | 
+  46 | lemma galerkinConformalFactor_lipschitz_on_ball (N : ℕ)
+  47 |     (kappa : ℝ) (hkap : 0 ≤ kappa) (ω₀ : GalerkinSpace N) (R : ℝ) (hR : 0 < R) :
+  48 |     ∃ (M_phi K_phi : ℝ≥0),
+  49 |       (∀ ω ∈ Metric.closedBall ω₀ R, 1 ≤ galerkinConformalFactor N kappa ω ∧
+  50 |         galerkinConformalFactor N kappa ω ≤ M_phi) ∧
+  51 |       LipschitzOnWith K_phi (galerkinConformalFactor N kappa) (Metric.closedBall ω₀ R) := by
+  52 |   let B_rad : ℝ := ‖ω₀‖ + R
+  53 |   have h_norm_ball : ∀ ω ∈ Metric.closedBall ω₀ R, ‖ω‖ ≤ B_rad := by
+  54 |     intro ω hω
+  55 |     rw [Metric.mem_closedBall, dist_eq_norm] at hω
+  56 |     calc ‖ω‖ = ‖(ω - ω₀) + ω₀‖ := by congr 1; abel
+  57 |       _ ≤ ‖ω - ω₀‖ + ‖ω₀‖ := norm_add_le _ _
+  58 |       _ ≤ R + ‖ω₀‖ := by linarith
+  59 |       _ = B_rad := by dsimp [B_rad]; ring
+  60 |   let M_val : ℝ := 1 + kappa * B_rad ^ 4
+  61 |   have hM_nn : 0 ≤ M_val := by dsimp [M_val]; positivity
+  62 |   let K_val : ℝ := 4 * kappa * B_rad ^ 3
+  63 |   have hK_nn : 0 ≤ K_val := by dsimp [K_val]; positivity
+  64 |   refine ⟨⟨M_val, hM_nn⟩, ⟨K_val, hK_nn⟩, ?_, ?_⟩
+  65 |   · intro ω hω
+  66 |     have hn : ‖ω‖ ≤ B_rad := h_norm_ball ω hω
+  67 |     have hn_nn : 0 ≤ ‖ω‖ := norm_nonneg _
+  68 |     have h_log_nn : 0 ≤ Real.log (1 + ‖ω‖ ^ 2) := Real.log_nonneg (by linarith [sq_nonneg ‖ω‖])
+  69 |     have h_log_le : Real.log (1 + ‖ω‖ ^ 2) ≤ ‖ω‖ ^ 2 := by
+  70 |       have h1 := Real.log_le_sub_one_of_pos (by linarith [sq_nonneg ‖ω‖] : 0 < 1 + ‖ω‖ ^ 2)
+  71 |       linarith
+  72 |     have h_prod_le : kappa * ‖ω‖ ^ 2 * Real.log (1 + ‖ω‖ ^ 2) ≤ kappa * B_rad ^ 4 := by
+  73 |       have h1 : kappa * ‖ω‖ ^ 2 * Real.log (1 + ‖ω‖ ^ 2) ≤ kappa * ‖ω‖ ^ 2 * ‖ω‖ ^ 2 :=
+  74 |         mul_le_mul_of_nonneg_left h_log_le (by positivity)
+  75 |       have h2 : ‖ω‖ ^ 4 ≤ B_rad ^ 4 := pow_le_pow_left₀ hn_nn hn 4
+  76 |       have h3 : kappa * ‖ω‖ ^ 4 ≤ kappa * B_rad ^ 4 := mul_le_mul_of_nonneg_left h2 hkap
+  77 |       linarith [show ‖ω‖ ^ 2 * ‖ω‖ ^ 2 = ‖ω‖ ^ 4 by ring]
+  78 |     unfold galerkinConformalFactor
+  79 |     refine ⟨?_, ?_⟩
+  80 |     · have : 0 ≤ kappa * ‖ω‖ ^ 2 * Real.log (1 + ‖ω‖ ^ 2) := by positivity
+  81 |       linarith
+  82 |     · change 1 + kappa * ‖ω‖ ^ 2 * Real.log (1 + ‖ω‖ ^ 2) ≤ M_val
+  83 |       dsimp [M_val]
+  84 |       linarith
+  85 |   · rw [lipschitzOnWith_iff_dist_le_mul]
+  86 |     intro ω₁ hω₁ ω₂ hω₂
+  87 |     rw [Real.dist_eq]
+  88 |     have hn1 : ‖ω₁‖ ≤ B_rad := h_norm_ball ω₁ hω₁
+  89 |     have hn2 : ‖ω₂‖ ≤ B_rad := h_norm_ball ω₂ hω₂
+  90 |     have hn1_nn : 0 ≤ ‖ω₁‖ := norm_nonneg _
+  91 |     have hn2_nn : 0 ≤ ‖ω₂‖ := norm_nonneg _
+  92 |     let f_scalar : ℝ → ℝ := fun t => 1 + kappa * t ^ 2 * Real.log (1 + t ^ 2)
+  93 |     have hf_deriv : ∀ t : ℝ, HasDerivAt f_scalar
+  94 |         (2 * kappa * t * Real.log (1 + t ^ 2) + kappa * t ^ 2 * ((2 * t) / (1 + t ^ 2))) t := by
+  95 |       intro t
+  96 |       have h_t2 : HasDerivAt (fun x : ℝ => x ^ 2) (2 * t) t := by
+  97 |         simpa using hasDerivAt_pow 2 t
+  98 |       have h_1t2 : HasDerivAt (fun x : ℝ => 1 + x ^ 2) (2 * t) t := h_t2.const_add 1
+  99 |       have h_1t2_ne : 1 + t ^ 2 ≠ 0 := by positivity
+ 100 |       have h_log : HasDerivAt (fun x : ℝ => Real.log (1 + x ^ 2)) ((2 * t) / (1 + t ^ 2)) t :=
+ 101 |         HasDerivAt.log h_1t2 h_1t2_ne
+ 102 |       have h_mul := (h_t2.const_mul kappa).mul h_log
+ 103 |       have h_full := h_mul.const_add 1
+ 104 |       refine h_full.congr_deriv ?_
+ 105 |       ring
+ 106 |     have hf_bound : ∀ t ∈ Icc (0 : ℝ) B_rad,
+ 107 |         ‖deriv f_scalar t‖ ≤ K_val := by
+ 108 |       intro t ht
+ 109 |       rw [(hf_deriv t).deriv, Real.norm_eq_abs]
+ 110 |       have ht_nn : 0 ≤ t := ht.1
+ 111 |       have ht_le : t ≤ B_rad := ht.2
+ 112 |       have h_log_nn : 0 ≤ Real.log (1 + t ^ 2) := Real.log_nonneg (by linarith [sq_nonneg t])
+ 113 |       have h_log_le : Real.log (1 + t ^ 2) ≤ t ^ 2 := by
+ 114 |         have h1 := Real.log_le_sub_one_of_pos (by linarith [sq_nonneg t] : 0 < 1 + t ^ 2)
+ 115 |         linarith
+ 116 |       have h_denom_ge1 : 1 ≤ 1 + t ^ 2 := by linarith [sq_nonneg t]
+ 117 |       have h_frac_le : (2 * t) / (1 + t ^ 2) ≤ 2 * t :=
+ 118 |         div_le_self (by positivity) h_denom_ge1
+ 119 |       have h_pos : 0 ≤ 2 * kappa * t * Real.log (1 + t ^ 2) + kappa * t ^ 2 * ((2 * t) / (1 + t ^ 2)) := by
+ 120 |         positivity
+ 121 |       rw [abs_of_nonneg h_pos]
+ 122 |       have h_t1 : 2 * kappa * t * Real.log (1 + t ^ 2) ≤ 2 * kappa * t ^ 3 := by
+ 123 |         have hm := mul_le_mul_of_nonneg_left h_log_le (by positivity : 0 ≤ 2 * kappa * t)
+ 124 |         linarith [show (2 * kappa * t) * t ^ 2 = 2 * kappa * t ^ 3 by ring]
+ 125 |       have h_t2 : kappa * t ^ 2 * ((2 * t) / (1 + t ^ 2)) ≤ 2 * kappa * t ^ 3 := by
+ 126 |         have hm := mul_le_mul_of_nonneg_left h_frac_le (by positivity : 0 ≤ kappa * t ^ 2)
+ 127 |         linarith [show (kappa * t ^ 2) * (2 * t) = 2 * kappa * t ^ 3 by ring]
+ 128 |       have ht3_le : t ^ 3 ≤ B_rad ^ 3 := pow_le_pow_left₀ ht_nn ht_le 3
+ 129 |       have h_k_le : 4 * kappa * t ^ 3 ≤ 4 * kappa * B_rad ^ 3 :=
+ 130 |         mul_le_mul_of_nonneg_left ht3_le (by positivity)
+ 131 |       dsimp [K_val]
+ 132 |       linarith
+ 133 |     have h_mvt := Convex.norm_image_sub_le_of_norm_deriv_le
+ 134 |       (fun t _ => (hf_deriv t).differentiableAt) hf_bound (convex_Icc 0 B_rad)
+ 135 |       ⟨hn2_nn, hn2⟩ ⟨hn1_nn, hn1⟩
+ 136 |     rw [Real.norm_eq_abs] at h_mvt
+ 137 |     have h_tri : |‖ω₁‖ - ‖ω₂‖| ≤ dist ω₁ ω₂ := by
+ 138 |       rw [dist_eq_norm]
+ 139 |       exact abs_norm_sub_norm_le ω₁ ω₂
+ 140 |     change |galerkinConformalFactor N kappa ω₁ - galerkinConformalFactor N kappa ω₂| ≤ K_val * dist ω₁ ω₂
+ 141 |     calc |galerkinConformalFactor N kappa ω₁ - galerkinConformalFactor N kappa ω₂|
+ 142 |         = |f_scalar ‖ω₁‖ - f_scalar ‖ω₂‖| := rfl
+ 143 |       _ ≤ K_val * |‖ω₁‖ - ‖ω₂‖| := h_mvt
+ 144 |       _ ≤ K_val * dist ω₁ ω₂ := mul_le_mul_of_nonneg_left h_tri hK_nn
+ 145 | 
+ 146 | -- ============================================================================
+ 147 | -- 3. АВТОМАТИЧЕСКИЙ ВЫВОД ЭНЕРГЕТИЧЕСКОГО ТОЖДЕСТВА ИЗ ТРАЕКТОРИИ ПИКАРА
+ 148 | -- ============================================================================
+ 149 | 
+ 150 | theorem derive_galerkin_energy_balance_from_picard_trajectory (N : ℕ)
+ 151 |     (nu kappa : ℝ) (eig : Fin N → ℝ)
+ 152 |     (B_nonlin : GalerkinSpace N → GalerkinSpace N)
+ 153 |     (h_skew : ∀ ω : GalerkinSpace N, (∑ i : Fin N, ω i * B_nonlin ω i) = 0)
+ 154 |     (ω_traj : ℝ → GalerkinSpace N) (t : ℝ)
+ 155 |     (h_ode : HasDerivAt ω_traj (explicitGalerkinRHS N nu kappa eig B_nonlin (ω_traj t)) t) :
+ 156 |     HasDerivAt (fun s => galerkinEnergy N (ω_traj s))
+ 157 |       (-galerkinConfDissipation N nu kappa eig (ω_traj t)) t := by
+ 158 |   unfold galerkinEnergy galerkinConfDissipation
+ 159 |   have h_comp_deriv : ∀ i : Fin N,
+ 160 |       HasDerivAt (fun s => ω_traj s i)
+ 161 |         (-nu * galerkinConformalFactor N kappa (ω_traj t) * eig i * ω_traj t i + B_nonlin (ω_traj t) i) t := by
+ 162 |     intro i
+ 163 |     have h_proj : HasFDerivAt (fun x : GalerkinSpace N => x i)
+ 164 |         (PiLp.proj (𝕜 := ℝ) 2 (fun _ : Fin N => ℝ) i) (ω_traj t) :=
+ 165 |       (PiLp.proj (𝕜 := ℝ) 2 (fun _ : Fin N => ℝ) i).hasFDerivAt
+ 166 |     have h_eval := h_proj.comp_hasDerivAt t h_ode
+ 167 |     simp only [Function.comp_def, explicitGalerkinRHS] at h_eval
+ 168 |     exact h_eval
+ 169 |   have h_sq_deriv : ∀ i ∈ (Finset.univ : Finset (Fin N)),
+ 170 |       HasDerivAt (fun s => (ω_traj s i) ^ 2)
+ 171 |         (2 * ω_traj t i * (-nu * galerkinConformalFactor N kappa (ω_traj t) * eig i * ω_traj t i +
+ 172 |           B_nonlin (ω_traj t) i)) t := by
+ 173 |     intro i _
+ 174 |     have h1 := (h_comp_deriv i).pow 2
+ 175 |     exact h1.congr_deriv (by ring)
+ 176 |   have h_sum_raw := HasDerivAt.sum h_sq_deriv
+ 177 |   have h_sum_fn : (∑ i : Fin N, fun s : ℝ => (ω_traj s i) ^ 2) =
+ 178 |       (fun s : ℝ => ∑ i : Fin N, (ω_traj s i) ^ 2) := by
+ 179 |     ext s; exact Finset.sum_apply s Finset.univ _
+ 180 |   rw [h_sum_fn] at h_sum_raw
+ 181 |   have h_scaled := h_sum_raw.const_mul (1 / 2 : ℝ)
+ 182 |   refine h_scaled.congr_deriv ?_
+ 183 |   have h_expand :
+ 184 |       (1 / 2 : ℝ) * ∑ i : Fin N,
+ 185 |         2 * ω_traj t i * (-nu * galerkinConformalFactor N kappa (ω_traj t) * eig i * ω_traj t i +
+ 186 |           B_nonlin (ω_traj t) i) =
+ 187 |       -(nu * galerkinConformalFactor N kappa (ω_traj t) * ∑ i : Fin N, eig i * (ω_traj t i) ^ 2) +
+ 188 |         (∑ i : Fin N, ω_traj t i * B_nonlin (ω_traj t) i) := by
+ 189 |     rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_neg_distrib, ← Finset.sum_add_distrib]
+ 190 |     refine Finset.sum_congr rfl (fun i _ => by ring)
+ 191 |   rw [h_expand, h_skew (ω_traj t), add_zero]
+ 192 | 
+ 193 | -- ============================================================================
+ 194 | -- 4. АНТИВАКУУМНЫЙ СВИДЕТЕЛЬ ЯВНОГО ОПЕРАТОРА ГАЛЁРКИНА (N = 1)
+ 195 | -- ============================================================================
+ 196 | 
+ 197 | theorem witness_explicit_galerkin_picard :
+ 198 |     ∃ (M_phi K_phi : ℝ≥0),
+ 199 |       0 < (M_phi : ℝ) ∧
+ 200 |       0 < (K_phi : ℝ) ∧
+ 201 |       LipschitzOnWith K_phi (galerkinConformalFactor 1 1)
+ 202 |         (Metric.closedBall (0 : GalerkinSpace 1) 1) := by
+ 203 |   obtain ⟨M_phi, K_phi, h_bounds, h_lip⟩ :=
+ 204 |     galerkinConformalFactor_lipschitz_on_ball 1 1 zero_le_one (0 : GalerkinSpace 1) 1 zero_lt_one
+ 205 |   have h0_mem : (0 : GalerkinSpace 1) ∈ Metric.closedBall (0 : GalerkinSpace 1) 1 :=
+ 206 |     Metric.mem_closedBall_self zero_le_one
+ 207 |   have hM_pos : 0 < (M_phi : ℝ) :=
+ 208 |     lt_of_lt_of_le zero_lt_one (le_trans (h_bounds 0 h0_mem).1 (h_bounds 0 h0_mem).2)
+ 209 |   have hK_pos : 0 < (K_phi : ℝ) := by
+ 210 |     by_contra hK0
+ 211 |     push Not at hK0
+ 212 |     have hK_eq0 : K_phi = 0 := le_antisymm hK0 K_phi.coe_nonneg
+ 213 |     rw [hK_eq0] at h_lip
+ 214 |     let ω₁ : GalerkinSpace 1 := WithLp.toLp 2 (fun _ : Fin 1 => (1 : ℝ))
+ 215 |     have hω₁_norm : ‖ω₁‖ = 1 := by
+ 216 |       rw [PiLp.norm_eq_of_L2]
+ 217 |       simp [ω₁]
+ 218 |     have hω₁_mem : ω₁ ∈ Metric.closedBall (0 : GalerkinSpace 1) 1 := by
+ 219 |       rw [Metric.mem_closedBall, dist_zero_right, hω₁_norm]
+ 220 |     have h_const := h_lip.dist_le_mul ω₁ hω₁_mem 0 h0_mem
+ 221 |     rw [Real.dist_eq] at h_const
+ 222 |     unfold galerkinConformalFactor at h_const
+ 223 |     rw [hω₁_norm] at h_const
+ 224 |     simp at h_const
+ 225 |     linarith
+ 226 |   exact ⟨M_phi, K_phi, hM_pos, hK_pos, h_lip⟩
+ 227 | 
+ 228 | 
+ 229 | end NavierStokesExplicitGalerkin
+================================================================================
+ OWN: NavierStokesMathlib/NavierStokesMathlib/Layer2_SpectralGalerkin/GalerkinODEs/GalerkinExistence.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import Mathlib.Analysis.ODE.PicardLindelof
+   3 | import Mathlib.Analysis.InnerProductSpace.PiL2
+   4 | import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+   5 | import Mathlib.Tactic.Linarith
+   6 | import Mathlib.Tactic.Ring
+   7 | import Mathlib.Tactic.Positivity
+   8 | import Mathlib.Analysis.ODE.PicardLindelof
+   9 | import Mathlib.Analysis.ODE.ExistUnique
+  10 | 
+  11 | open Real Set Filter Topology
+  12 | open scoped NNReal
+  13 | 
+  14 | namespace NavierStokesGalerkinExistence
+  15 | 
+  16 | /-- Пространство N галёркинских мод Фурье (конечномерное гильбертово пространство ℝ^N) -/
+  17 | abbrev GalerkinSpace (N : ℕ) := EuclideanSpace ℝ (Fin N)
+  18 | 
+  19 | /-- Правая часть N-мерной конформной системы Навье — Стокса в пространстве мод:
+  20 |     F(ω) = B(ω, ω) - ν * φ²(‖ω‖) * A * ω -/
+  21 | structure GalerkinConformalVectorField (N : ℕ) (F : GalerkinSpace N → GalerkinSpace N) : Prop where
+  22 |   bounded_on_ball : ∀ (ω₀ : GalerkinSpace N) (R : ℝ), 0 < R →
+  23 |     ∃ M : ℝ≥0, ∀ ω ∈ Metric.closedBall ω₀ R, ‖F ω‖ ≤ M
+  24 |   lipschitz_on_ball : ∀ (ω₀ : GalerkinSpace N) (R : ℝ), 0 < R →
+  25 |     ∃ K : ℝ≥0, LipschitzOnWith K F (Metric.closedBall ω₀ R)
+  26 | 
+  27 | /-- ТЕОРЕМА 1 (Конструктивное построение шага существования δ > 0 и проверки условий Пикара — Линделёфа):
+  28 |     Для любых начальных данных ω₀ ∈ ℝ^N и любого локально липшицева конформного
+  29 |     оператора Навье — Стокса F строго строится интервал [t₀ - δ, t₀ + δ] (δ = 1/(M + 1) > 0),
+  30 |     на котором выполнены все гипотезы `IsPicardLindelof`, откуда следует существование
+  31 |     истинной траектории ω(t), удовлетворяющей dω/dt = F(ω(t))! -/
+  32 | theorem exists_local_galerkin_solution
+  33 |     (N : ℕ) (F : GalerkinSpace N → GalerkinSpace N)
+  34 |     (hF : GalerkinConformalVectorField N F)
+  35 |     (ω₀ : GalerkinSpace N) (t₀ : ℝ) :
+  36 |     ∃ (δ : ℝ), 0 < δ ∧ ∃ (ω : ℝ → GalerkinSpace N),
+  37 |       ω t₀ = ω₀ ∧
+  38 |       ∀ t ∈ Ioo (t₀ - δ) (t₀ + δ), HasDerivAt ω (F (ω t)) t := by
+  39 |   obtain ⟨M, hM⟩ := hF.bounded_on_ball ω₀ 1 zero_lt_one
+  40 |   obtain ⟨K, hK⟩ := hF.lipschitz_on_ball ω₀ 1 zero_lt_one
+  41 |   let δ : ℝ := 1 / ((M : ℝ) + 1)
+  42 |   have hδ : 0 < δ := by positivity
+  43 |   let tmin : ℝ := t₀ - δ
+  44 |   let tmax : ℝ := t₀ + δ
+  45 |   let t₀_mem : Icc tmin tmax := ⟨t₀, by dsimp [tmin, tmax]; constructor <;> linarith⟩
+  46 |   have h_pl : IsPicardLindelof (fun _ ω => F ω) t₀_mem ω₀ (1 : ℝ≥0) (0 : ℝ≥0) M K := {
+  47 |     lipschitzOnWith := fun _ _ => hK
+  48 |     continuousOn := fun _ _ => continuousOn_const
+  49 |     norm_le := fun _ _ ω hω => hM ω hω
+  50 |     mul_max_le := by
+  51 |       have hM_nonneg : (0 : ℝ) ≤ M := M.coe_nonneg
+  52 |       have h_max : max (tmax - t₀) (t₀ - tmin) = δ := by
+  53 |         dsimp [tmin, tmax]
+  54 |         have h1 : (t₀ + δ) - t₀ = δ := by ring
+  55 |         have h2 : t₀ - (t₀ - δ) = δ := by ring
+  56 |         rw [h1, h2, max_self]
+  57 |       rw [h_max]
+  58 |       dsimp [δ]
+  59 |       have h_le_one : (M : ℝ) * (1 / ((M : ℝ) + 1)) ≤ 1 := by
+  60 |         calc
+  61 |           (M : ℝ) * (1 / ((M : ℝ) + 1)) = (M : ℝ) / ((M : ℝ) + 1) := by ring
+  62 |           _ ≤ 1 := by
+  63 |             rw [div_le_one (by linarith)]
+  64 |             linarith
+  65 |       simpa using h_le_one
+  66 |   }
+  67 |   obtain ⟨ω, h_init, h_sol⟩ :=
+  68 |     h_pl.exists_eq_forall_mem_Icc_hasDerivWithinAt (Metric.mem_closedBall_self le_rfl)
+  69 |   refine ⟨δ, hδ, ω, h_init, ?_⟩
+  70 |   intro t ht
+  71 |   exact (h_sol t (Ioo_subset_Icc_self ht)).hasDerivAt (Icc_mem_nhds ht.1 ht.2)
+  72 | 
+  73 | 
+  74 | -- ============================================================================
+  75 | -- 2. ГЛОБАЛЬНЫЙ НЕТРИВИАЛЬНЫЙ СВИДЕТЕЛЬ СУЩЕСТВОВАНИЯ (ω(t) ≠ 0 ДЛЯ ВСЕХ t ≥ 0)
+  76 | -- ============================================================================
+  77 | 
+  78 | /-- Явное нетривиальное решение ω(t) = ω₀ * exp(-ν * t) для 1-модовой вязкой системы:
+  79 |     Доказывает, что система дифференциальных уравнений с диссипацией не пуста,
+  80 |     имеет глобальное гладкое решение при всех t ∈ ℝ и не является «вакуумной истиной» -/
+  81 | theorem global_nontrivial_viscous_witness
+  82 |     (ω₀ ν : ℝ) (hω₀ : 0 < ω₀) (hν : 0 < ν) :
+  83 |     ∃ (ω : ℝ → ℝ),
+  84 |       ω 0 = ω₀ ∧
+  85 |       (∀ t : ℝ, HasDerivAt ω (-ν * ω t) t) ∧
+  86 |       (∀ t : ℝ, 0 < ω t) ∧
+  87 |       (∀ t : ℝ, 0 ≤ t → ω t ≤ ω₀) := by
+  88 |   refine ⟨fun t => ω₀ * Real.exp (-ν * t), ?_, ?_, ?_, ?_⟩
+  89 |   · simp
+  90 |   · intro t
+  91 |     have h_lin : HasDerivAt (fun s => -ν * s) (-ν) t := by
+  92 |       simpa using (hasDerivAt_id t).const_mul (-ν)
+  93 |     have h_exp : HasDerivAt (fun s => Real.exp (-ν * s)) (Real.exp (-ν * t) * (-ν)) t :=
+  94 |       (Real.hasDerivAt_exp _).comp t h_lin
+  95 |     have h_full := h_exp.const_mul ω₀
+  96 |     have h_eq : ω₀ * (Real.exp (-ν * t) * -ν) = -ν * (ω₀ * Real.exp (-ν * t)) := by ring
+  97 |     rwa [h_eq] at h_full
+  98 |   · intro t
+  99 |     exact mul_pos hω₀ (Real.exp_pos _)
+ 100 |   · intro t ht
+ 101 |     have h_neg : -ν * t ≤ 0 := mul_nonpos_of_nonpos_of_nonneg (by linarith) ht
+ 102 |     have h_exp_le : Real.exp (-ν * t) ≤ 1 := Real.exp_le_one_iff.mpr h_neg
+ 103 |     calc
+ 104 |       ω₀ * Real.exp (-ν * t) ≤ ω₀ * 1 := mul_le_mul_of_nonneg_left h_exp_le (le_of_lt hω₀)
+ 105 |       _ = ω₀ := mul_one ω₀
+ 106 | 
+ 107 | end NavierStokesGalerkinExistence
+ 108 | 
+ 109 | #print axioms NavierStokesGalerkinExistence.exists_local_galerkin_solution
+ 110 | #print axioms NavierStokesGalerkinExistence.global_nontrivial_viscous_witness
+ 111 | #eval IO.println "✅ СУЩЕСТВОВАНИЕ РЕШЕНИЯ: Конструктивный шаг δ = 1/(M+1), условия Пикара — Линделёфа и свидетель доказаны без sorry!"
+
+================================================================================
+ SEARCH IN NavierStokesAndEuler FOR GALERKIN / PICARD / ODE / FINITE DIM
+================================================================================
+
+>>> NavierStokesAndEuler\Euler\AllOrderCorrectionFamily.lean
+    41 | theorem solution_hasDerivAt {T : ℝ} (hT : 0 < T) (A : Data period T) (B : Budget period hT A)
+
+>>> NavierStokesAndEuler\Euler\AllOrderDriftCorrection.lean
+    63 | theorem Budget.commonPath_hasDerivAt (B : Budget period hT A)
+   115 | theorem Budget.solution_sobolev_hasDerivAt (B : Budget period hT A)
+   126 | theorem Budget.fieldTower_hasDerivAt (B : Budget period hT A)
+   144 | theorem Budget.fieldTower_hasDerivAt_pressure (B : Budget period hT A)
+   229 | theorem Budget.pointField_hasDerivAt (B : Budget period hT A)
+   236 | theorem Budget.pointField_hasDerivAt_pressure (B : Budget period hT A)
+
+>>> NavierStokesAndEuler\Euler\AllOrderDriftEquation.lean
+   119 | theorem Budget.correctedFieldTower_hasDerivAt (B : Budget period hT A)
+
+>>> NavierStokesAndEuler\Euler\AllOrderDriftGraph.lean
+    56 | theorem Budget.graphCorrectionWordPath_hasDerivAt (n : ℕ) (w : Fin n → Fin 4)
+
+>>> NavierStokesAndEuler\Euler\AllOrderLiftedCorrection.lean
+    65 | theorem commonPath_hasDerivAt {T : ℝ} (hT : 0 < T) (A : Data period T) (B : Budget period hT A)
+
+>>> NavierStokesAndEuler\Euler\AngleMeanZeroPrimitive.lean
+    29 | theorem rawPrimitive_hasDerivAt (f : ℝ → E) (hf : Continuous f) (θ : ℝ) :
+    40 | theorem primitive_hasDerivAt (P : ℝ) (f : ℝ → E) (hf : Continuous f) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\BoundedFieldPullback.lean
+    86 | theorem jet_lipschitz (A : SmoothTimeField K E V) (n : ℕ) (t : K) :
+
+>>> NavierStokesAndEuler\Euler\BoundedFlowContinuity.lean
+    82 | theorem forward_hasDerivAt (t : ℝ) (x : E) :
+
+>>> NavierStokesAndEuler\Euler\BoundedLipschitzFlow.lean
+    49 | theorem flow_hasDerivAt (s t : ℝ) (x : E) :
+    75 | theorem flow_lipschitz_time (s : ℝ) (x : E) :
+
+>>> NavierStokesAndEuler\Euler\BoundedPathFamily.lean
+    28 | theorem boundedSlice_lipschitz :
+
+>>> NavierStokesAndEuler\Euler\ClosedIntervalDerivativeExtension.lean
+    41 | theorem affineExtension_hasDerivAt {f g : ℝ → E} {T t : ℝ}
+
+>>> NavierStokesAndEuler\Euler\ClosedTranslationGraph.lean
+    21 | theorem translation_hasDerivAt_all (a : LiftTangent) (f g : LiftL2 period)
+
+>>> NavierStokesAndEuler\Euler\CompactProjectedEulerLaw.lean
+    32 | theorem comparator_compact_rep_pairing_hasDerivAt
+    55 | theorem comparator_projected_pairing_hasDerivAt
+
+>>> NavierStokesAndEuler\Euler\CompactProjectedPairing.lean
+    22 | theorem inner_solenoidalProjection (φ b : L2) (hφ : φ ∈ solenoidalSpace) :
+
+>>> NavierStokesAndEuler\Euler\ComparatorMaximalSolution.lean
+    58 | theorem maximalVelocityExtension_hasDerivAt (t : ℝ) (ht : t ∈ Ioo 0 L.duration) :
+
+>>> NavierStokesAndEuler\Euler\ContinuousTimeIntegral.lean
+    57 | theorem realIntegral_hasDerivAt (f : C(Icc (0 : ℝ) T,E)) (t : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\CorrectionAssemblyCommon.lean
+    51 | theorem FiniteFamily.commonPath_hasDerivAt (F : FiniteFamily period hT A)
+
+>>> NavierStokesAndEuler\Euler\CorrectionAssemblySourceTower.lean
+   108 | theorem Budget.fieldTower_hasDerivAt_timeDerivativeTower (B : Budget period hT A)
+
+>>> NavierStokesAndEuler\Euler\CorrectionAssemblyTime.lean
+    51 | theorem FiniteFamily.pointField_hasDerivAt (F : FiniteFamily period hT A)
+    63 | theorem FiniteFamily.pointField_hasDerivAt_pressure (F : FiniteFamily period hT A)
+
+>>> NavierStokesAndEuler\Euler\CorrectionBudgetRestriction.lean
+    23 | theorem hasDerivAt_restriction {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+>>> NavierStokesAndEuler\Euler\CorrectionDifferencePDE.lean
+    64 | theorem correction_difference_hasDerivAt {q : ℕ} (hq : 6 ≤ q) (ν μ : ℝ) (hν : 0 < ν) (hμ : 0 < μ)
+
+>>> NavierStokesAndEuler\Euler\CorrectionMildEquation.lean
+    17 | theorem correction_mild_hasDerivAt {q : ℕ} (hq : 6 ≤ q) (ν : ℝ) (hν : 0 < ν)
+
+>>> NavierStokesAndEuler\Euler\CorrectionResidualCancellation.lean
+    86 | theorem correctedPath_hasDerivAt {q : ℕ} (hq : 6 ≤ q) (T : ℝ) (hT : 0 ≤ T)
+
+>>> NavierStokesAndEuler\Euler\CorrectionTime.lean
+    48 | def pressureProjectionPath {q : ℕ}
+
+>>> NavierStokesAndEuler\Euler\CurlTimeDerivative.lean
+    33 | theorem spatial_fderiv_hasDerivAt {u : ℝ × Space → Space} {t : ℝ} {x : Space}
+    96 | theorem vectorCurl_hasDerivAt {u : ℝ × Space → Space} {t : ℝ} {x : Space}
+
+>>> NavierStokesAndEuler\Euler\CylinderReflection.lean
+    61 | theorem reflection_hasDerivAt (a : LiftTangent) {f g : LiftL2 period}
+
+>>> NavierStokesAndEuler\Euler\CylinderSmoothOrbit.lean
+    53 | theorem orbitDerivative_hasDerivAt (u : LiftL2 period) (hu : SmoothOrbit period u) (v : LiftTangent) :
+
+>>> NavierStokesAndEuler\Euler\CylinderSobolevDerivatives.lean
+    81 | theorem derivativeOperator_hasDerivAt {q : ℕ} (i : Fin 4) (u : SobolevSpace period (q + 1)) :
+
+>>> NavierStokesAndEuler\Euler\CylinderSobolevSpace.lean
+    70 | theorem word_hasDerivAt {q n : ℕ} (u : SobolevSpace period q) (hn : n < q)
+
+>>> NavierStokesAndEuler\Euler\DivergenceFreeHeat.lean
+    17 | theorem gradientProjection_lineHeat (κ : ℝ) (m : Vector3) (a : LiftTangent) (v : ℝ≥0) (f : LiftL2 period) :
+    27 | theorem gradientProjection_heatList (κ : ℝ) (m : Vector3) (directions : List LiftTangent)
+    36 | theorem gradientProjection_cylinderHeat (κ : ℝ) (m : Vector3) (v : ℝ≥0) (f : LiftL2 period) :
+
+>>> NavierStokesAndEuler\Euler\DuhamelDifferentiation.lean
+    33 | theorem heatFlow_value_hasDerivAt_negative {q : ℕ} (ν : ℝ) (hν : 0 < ν)
+    87 | theorem shiftedHeat_value_lipschitz {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+   100 | theorem shiftedHeat_value_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+   114 | theorem fullDuhamel_value_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+
+>>> NavierStokesAndEuler\Euler\DuhamelEquation.lean
+    31 | theorem source_tail_value_hasDerivAt {q : ℕ} (T : ℝ) (hT : 0 ≤ T)
+    63 | theorem duhamel_value_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+    80 | theorem inhomogeneous_heat_value_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+
+>>> NavierStokesAndEuler\Euler\ElapsedTimePathGluing.lean
+    34 | theorem join_eq_projection : join S τ hτ0 hτS u v hmatch =
+
+>>> NavierStokesAndEuler\Euler\EulerProof.lean
+   990 | theorem hasDerivAt_coerciveInverse (T : ℝ → E →L[ℝ] E) (c : ℝ) (hc : 0 < c)
+  1011 | theorem hasDerivAt_coerciveSolution (T : ℝ → E →L[ℝ] E) (c : ℝ) (hc : 0 < c)
+  1033 | theorem hasDerivAt_projectedOperator (G : ℝ → E →L[ℝ] E) (t : ℝ)
+  1050 | theorem hasDerivAt_projectedInverse (G : ℝ → E →L[ℝ] E) (c : ℝ) (hc : 0 < c)
+  1277 | def gradientProjection (κ : ℝ) (m : Vector3) : LiftL2 period →L[ℝ] LiftL2 period :=
+  1281 | theorem gradientProjection_norm_le (κ : ℝ) (m : Vector3) :
+  1285 | theorem gradientProjection_apply_norm_le (κ : ℝ) (m : Vector3) (f : LiftL2 period) :
+  1328 | theorem gradientProjection_translation (κ : ℝ) (m : Vector3) (a : LiftDomain period)
+  2168 | theorem coefficientOperator_hasDerivAt
+  2209 | theorem directionalDerivative_line_lipschitz
+  2275 | theorem translatedCoefficient_hasDerivAt (a : LiftTangent)
+  2304 | theorem translatedCoefficientDerivative_lipschitz (a : LiftTangent)
+  2402 | theorem liftedPressure_hasDerivAt (κ : ℝ) (m : Vector3)
+  2437 | theorem pressure_translation_hasDerivAt (κ : ℝ) (m : Vector3) (a : LiftTangent)
+  2717 | theorem smoothFieldLp_translation_hasDerivAt (a : LiftTangent)
+
+>>> NavierStokesAndEuler\Euler\ExactLiftedPointwise.lean
+   112 | theorem pointField_hasDerivAt (x : LiftDomain P) (t : ℝ) (ht : t ∈ Ioo 0 T) :
+
+>>> NavierStokesAndEuler\Euler\FamilyNormTime.lean
+    25 | theorem familyNorm_lipschitz : LipschitzWith ‖(familyHilbertMap : (I → H) →L[ℝ] PiLp 2 (fun _ : I => H))‖₊
+
+>>> NavierStokesAndEuler\Euler\FieldTowerCanonicalGraph.lean
+    44 | theorem canonicalGraphWordPath_hasDerivAt (B : EulerAllOrderCorrectionData.FieldTower P T)
+
+>>> NavierStokesAndEuler\Euler\FieldTowerGraphDerivative.lean
+    53 | theorem graphWordPath_hasDerivAt (hT : 0 ≤ T) (n : ℕ) (w : Fin n → Fin 4)
+
+>>> NavierStokesAndEuler\Euler\FieldTowerTimeRestriction.lean
+    36 | theorem realization_hasDerivAt_of_le {p q : ℕ} (h : q ≤ p)
+
+>>> NavierStokesAndEuler\Euler\FiniteMetricEnergy.lean
+    98 | theorem family_energy_hasDerivAt (K : ℝ → H →L[ℝ] H) (e : ι → ℝ → H)
+
+>>> NavierStokesAndEuler\Euler\GaussianHeatDerivative.lean
+    29 | theorem gaussianPDF_hasDerivAt (v : ℝ≥0) (x : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\GaussianHeatGenerator.lean
+    41 | theorem scaledOrbit_hasDerivAt (a : LiftTangent) (f g : LiftL2 period)
+    55 | theorem realLineHeat_hasDerivAt_moment (a : LiftTangent) (f g : LiftL2 period)
+
+>>> NavierStokesAndEuler\Euler\GaussianHeatSmoothing.lean
+    58 | theorem lineHeat_hasDerivAt (a : LiftTangent) {v : ℝ≥0} (hv : 0 < v) (f : LiftL2 period) :
+
+>>> NavierStokesAndEuler\Euler\GradientReflection.lean
+    63 | theorem gradientProjection_reflection (κ : ℝ) (m : Vector3) (f : LiftL2 period) :
+
+>>> NavierStokesAndEuler\Euler\GraphInvariantFlow.lean
+    71 | theorem graphFlow_hasDerivAt (s t : ℝ) (x : Vector3) :
+
+>>> NavierStokesAndEuler\Euler\HeatGradientEnergy.lean
+    52 | theorem gradient_energy_hasDerivAt (u : ℝ → SobolevSpace period 2) (v : SobolevSpace period 1) (t : ℝ)
+    77 | theorem heat_gradient_energy_hasDerivAt (u : ℝ → SobolevSpace period 3)
+
+>>> NavierStokesAndEuler\Euler\HilbertCoerciveParameter.lean
+    44 | theorem hasDerivAt_coerciveInverse_variable
+
+>>> NavierStokesAndEuler\Euler\HilbertQuadraticFlow.lean
+    58 | theorem radial_lipschitz : LipschitzWith 2 (radial : E → E) :=
+    67 | theorem normalized_lipschitz (B : E →L[ℝ] E →L[ℝ] E) :
+
+>>> NavierStokesAndEuler\Euler\InitialH1OperatorProduct.lean
+    23 | theorem eq_initialRealPrimitive_of_ac_hasDerivAt_ae
+    79 | theorem initialProductPrimitive_hasDerivAt_ae (u : TimeLp T E) :
+
+>>> NavierStokesAndEuler\Euler\InitialTimePrimitive.lean
+    37 | theorem initialRealPrimitive_hasDerivAt_ae [CompleteSpace E] (T : ℝ)
+
+>>> NavierStokesAndEuler\Euler\InjectivePathDerivative.lean
+    34 | theorem hasDerivAt_of_injective_map (L : E →L[ℝ] F) (hL : Function.Injective L)
+
+>>> NavierStokesAndEuler\Euler\IntegralPathLimit.lean
+    39 | theorem integral_equation_of_hasDerivAt (T : ℝ) (hT : 0 ≤ T)
+    67 | theorem hasDerivAt_of_integral_equation (T : ℝ) (hT : 0 ≤ T)
+
+>>> NavierStokesAndEuler\Euler\IntervalPathConcatenation.lean
+    66 | theorem join_hasDerivAt_seam :
+    93 | theorem join_hasDerivAt (t : ℝ) (ht : t ∈ Ioo 0 (T+S)) :
+
+>>> NavierStokesAndEuler\Euler\InviscidDifferencePDE.lean
+    15 | theorem inviscid_difference_hasDerivAt {q : ℕ} (hq : 6 ≤ q) (T : ℝ) (hT : 0 ≤ T)
+
+>>> NavierStokesAndEuler\Euler\InviscidSobolevEvolution.lean
+    24 | theorem sobolev_hasDerivAt {q : ℕ} (T : ℝ) (hT : 0 ≤ T)
+    60 | theorem correction_sobolev_hasDerivAt {q : ℕ} (hq : 6 ≤ q) (T : ℝ) (hT : 0 ≤ T)
+
+>>> NavierStokesAndEuler\Euler\LocalFlowTrap.lean
+    19 | theorem norm_sub_le_mul_of_hasDerivAt_Ioo (X X' : ℝ → E) {T M : ℝ}
+
+>>> NavierStokesAndEuler\Euler\LpSupportedSubspace.lean
+   115 | def projection : Lp V 2 μ →L[ℝ] supportedSpace (V := V) μ S hS :=
+   119 | theorem projection_norm : ‖projection (V := V) μ S hS‖ ≤ 1 := by
+   126 | theorem projection_supported (u : supportedSpace (V := V) μ S hS) :
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryDerivative.lean
+    44 | theorem cutoffCurl_hasDerivAt_zero (χ : Cutoff) (a : Space) :
+    86 | theorem weakPotential_hasDerivAt_zero (χ : Cutoff) (a : Space) :
+   111 | theorem mixedBoundaryOperator_hasDerivAt_zero (χ ψ : Cutoff) (a : Space) :
+
+>>> NavierStokesAndEuler\Euler\MeanDisplacementRegularity.lean
+    51 | theorem labelPath_hasDerivAt_ae (u : meanDerivatives T hT FInv) :
+
+>>> NavierStokesAndEuler\Euler\MeanFrameCoefficients.lean
+    61 | theorem solenoidalFrame_ode
+
+>>> NavierStokesAndEuler\Euler\MeanOrdinaryLift.lean
+    19 | theorem ordinaryProjection_measurePreserving :
+
+>>> NavierStokesAndEuler\Euler\MeanSmoothRepresentative.lean
+    45 | theorem orbitDerivative_hasDerivAt (u : EulerMeanSolenoidal.L2) (hu : SmoothOrbit u) (v : Space) :
+    53 | theorem ordinaryLift_hasDerivAt (u : EulerMeanSolenoidal.L2) (hu : SmoothOrbit u) (a : LiftTangent) :
+
+>>> NavierStokesAndEuler\Euler\MeanSolenoidalReflection.lean
+    95 | theorem solenoidalProjection_reflection (u : L2) :
+
+>>> NavierStokesAndEuler\Euler\MeanSolenoidalSpace.lean
+   104 | def solenoidalProjection : L2 →L[ℝ] L2 := solenoidalSpace.starProjection
+   106 | theorem solenoidalProjection_mem (u : L2) :
+   109 | theorem solenoidalProjection_norm_le : ‖solenoidalProjection‖ ≤ 1 :=
+   112 | theorem solenoidalProjection_apply_norm_le (u : L2) : ‖solenoidalProjection u‖ ≤ ‖u‖ :=
+   119 | theorem sub_solenoidalProjection_mem_gradient (u : L2) :
+   124 | theorem solenoidalProjection_eq_zero_iff (u : L2) :
+
+>>> NavierStokesAndEuler\Euler\MeanSolenoidalTranslation.lean
+    85 | theorem solenoidalProjection_translation (a : Space) (u : L2) :
+
+>>> NavierStokesAndEuler\Euler\MeanSpatialDerivative.lean
+    15 | theorem representative_pointwise_translation_hasDerivAt (u : EulerMeanSolenoidal.L2)
+
+>>> NavierStokesAndEuler\Euler\MeanSpatialTimeDerivative.lean
+    29 | theorem ordinarySobolev_hasDerivAt (q : ℕ) (u : ℝ → EulerMeanSolenoidal.L2)
+    65 | theorem representative_hasDerivAt (u : ℝ → EulerMeanSolenoidal.L2) (hu : ∀ t, SmoothOrbit (u t))
+
+>>> NavierStokesAndEuler\Euler\MeanVariationalInverse.lean
+   241 | theorem meanEta_hasDerivAt_ae (f : TimeLp T L2) :
+
+>>> NavierStokesAndEuler\Euler\MetricHeatEnergy.lean
+    38 | theorem metric_product_hasDerivAt (K : SmoothCoefficient period) (a : LiftTangent)
+
+>>> NavierStokesAndEuler\Euler\MildEquationBridge.lean
+    76 | theorem ordinary_mild_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+    96 | theorem viscous_mild_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+
+>>> NavierStokesAndEuler\Euler\MildWordEquation.lean
+    59 | theorem viscous_mild_block_hasDerivAt {p q : ℕ} (hp : 2 ≤ p)
+   114 | theorem viscous_mild_word_hasDerivAt {q n : ℕ} (h : n + 2 ≤ q) (w : Fin n → Fin 4)
+
+>>> NavierStokesAndEuler\Euler\MovingNormalProjection.lean
+    28 | def normalProjection (m : E) : E →L[ℝ] E :=
+    31 | theorem normalProjection_apply (m x : E) :
+    36 | theorem normalProjection_tangent (m : E) (hm : m ≠ 0) (x : E) :
+    43 | theorem normalProjection_fixed (m x : E) (hx : ⟪m, x⟫_ℝ = 0) :
+    47 | theorem normalProjection_norm_sq (m : E) (hm : m ≠ 0) (x : E) :
+    57 | theorem normalProjection_norm_le (m : E) (hm : m ≠ 0) : ‖normalProjection m‖ ≤ 1 := by
+    65 | def normalProjectionDerivative (m m₁ : E) : E →L[ℝ] E :=
+    70 | theorem normalProjection_hasDerivAt {m : ℝ → E} {m₁ : E} {t : ℝ}
+    88 | theorem normalProjection_hasDerivWithinAt {m : ℝ → E} {m₁ : E} {t : ℝ} {S : Set ℝ}
+   107 | theorem normalProjection_continuous {α : Type*} [TopologicalSpace α]
+   115 | theorem normalProjectionDerivative_continuous {α : Type*} [TopologicalSpace α]
+   129 | theorem normalProjectionDerivative_norm_le (m m₁ : E) (hm : m ≠ 0) :
+   159 | theorem normalProjectionDerivative_ray_bound (m : E) (hm : m ≠ 0) (M : E →L[ℝ] E) :
+
+>>> NavierStokesAndEuler\Euler\OrdinaryEulerLogarithmicControl.lean
+    20 | def logarithmicGronwallConstant (C : ℝ) (A : SmoothL2Field Space) : ℝ :=
+    23 | theorem logarithmicGronwallConstant_nonneg (C : ℝ) (hC : 0 ≤ C) (A : SmoothL2Field Space) :
+
+>>> NavierStokesAndEuler\Euler\OrdinaryRegularizer.lean
+    17 | theorem projection_inner (u v : L2) :
+    21 | theorem projection_idempotent (u : L2) :
+
+>>> NavierStokesAndEuler\Euler\OrdinaryWordConstraints.lean
+    24 | theorem projection_word (A : SmoothL2Field Space) {n : ℕ} (w : Fin n → Fin 3) :
+
+>>> NavierStokesAndEuler\Euler\PacketAngularPotential.lean
+    16 | theorem potential_hasDerivAt (P : ℝ) (m : Space) (A : ℝ → Space)
+
+>>> NavierStokesAndEuler\Euler\PacketCoordinateSobolev.lean
+   184 | theorem approximation_hasDerivAt (q : ℕ) (hq : 6 ≤ q) (t : ℝ) (ht : t ∈ Ioo 0 D.T) :
+
+>>> NavierStokesAndEuler\Euler\PacketCorrectionMetricBudget.lean
+    34 | theorem inverseMetric_operator_hasDerivAt (t : ℝ) (ht : t ∈ Ioo 0 D.T) :
+
+>>> NavierStokesAndEuler\Euler\PacketCylinderAngularRegularity.lean
+    31 | theorem raw_angle_hasDerivAt (t : Icc (0 : ℝ) T) (x : Space) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\PacketForwardPrimaryShear.lean
+    97 | theorem scalar_hasDerivAt (a : ℝ) (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+   110 | theorem scalar_deriv_hasDerivAt (a : ℝ) (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\PacketMatchingFamily.lean
+    34 | def matchingProjection (S τ : ℝ) (hτ0 : 0 ≤ τ) (hτS : τ ≤ S) :
+    39 | theorem matchingProjection_value (S τ : ℝ) (hτ0 : 0 ≤ τ) (hτS : τ ≤ S)
+
+>>> NavierStokesAndEuler\Euler\PacketMovingFrame.lean
+    34 | theorem cross_hasDerivAt {p q : ℝ → Space} {p' q' : Space} {t : ℝ}
+   173 | theorem normalizedFrame_hasDerivAt (B : Space →L[ℝ] Space) {m v : ℝ → Space} {t : ℝ}
+
+>>> NavierStokesAndEuler\Euler\PacketMovingRay.lean
+    41 | theorem movingRay_hasDerivAt (B M : Space →L[ℝ] Space)
+
+>>> NavierStokesAndEuler\Euler\PacketNormalizedPrimary.lean
+    32 | theorem norm_hasDerivAt {f : ℝ → E} {f' : E} {t : ℝ}
+    44 | theorem unit_hasDerivAt {f : ℝ → E} {f' : E} {t : ℝ}
+    89 | theorem normalized_ray_hasDerivAt (B : E →L[ℝ] E) {m : ℝ → E} {t : ℝ}
+   101 | theorem normalized_velocity_hasDerivAt (B : E →L[ℝ] E) {m v : ℝ → E} {t : ℝ}
+
+>>> NavierStokesAndEuler\Euler\PacketPhysicalLowBounds.lean
+    80 | theorem normal_projection_quadratic_le (r z : Space) :
+
+>>> NavierStokesAndEuler\Euler\PacketPrimaryPressureShear.lean
+    27 | theorem scalar_hasDerivAt (a : ℝ) (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+    52 | theorem scalar_deriv_hasDerivAt (a : ℝ) (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\PacketScaledRay.lean
+    14 | theorem physicalTime_hasDerivAt (t₀ a ε τ : ℝ) :
+    40 | theorem scaledRay_hasDerivAt (B M : Space →L[ℝ] Space)
+
+>>> NavierStokesAndEuler\Euler\ProjectedEulerPairing.lean
+    32 | theorem velocity_test_pairing_hasDerivAt
+   102 | theorem velocity_solenoidal_test_pairing_hasDerivAt
+   140 | theorem comparator_clamped_compact_pairing_hasDerivAt
+
+>>> NavierStokesAndEuler\Euler\QuadraticCoefficients.lean
+    51 | def Coefficients.ballLipschitz (C : Coefficients T X Y) (R : ℝ) : ℝ :=
+    57 | theorem Coefficients.ballLipschitz_nonneg (C : Coefficients T X Y) (R : ℝ) (hR : 0 ≤ R) :
+
+>>> NavierStokesAndEuler\Euler\RegularizedForcingWord.lean
+    55 | theorem regularized_word_hasDerivAt_clamped {q m : ℕ} (hm : m ≤ q+1) (n : ℕ) (w : Fin m → Fin 4)
+
+>>> NavierStokesAndEuler\Euler\RegularizedWordEquation.lean
+    55 | theorem regularized_word_hasDerivAt {q m : ℕ} (hm : m ≤ q+1) (n : ℕ) (w : Fin m → Fin 4)
+
+>>> NavierStokesAndEuler\Euler\ResolventCalculus.lean
+    60 | theorem hasDerivAt_of_resolvent (P M : ℝ → R)
+
+>>> NavierStokesAndEuler\Euler\ScalarEulerVorticity.lean
+    30 | theorem vorticity_hasDerivAt (t : ℝ) (ht : 0 < t) (x : Space) :
+
+>>> NavierStokesAndEuler\Euler\SeparatingTimeDerivative.lean
+    63 | theorem hasDerivAt (t : ℝ) (ht : t ∈ Ioo 0 T) :
+
+>>> NavierStokesAndEuler\Euler\SmoothBanachFlow.lean
+    30 | theorem velocity_lipschitz (t : Icc (0 : ℝ) T) :
+    40 | def flowData : EulerBoundedLipschitzFlow.Data E :=
+
+>>> NavierStokesAndEuler\Euler\SmoothFieldSobolevTime.lean
+   107 | theorem sobolevPath_hasDerivAt (q : ℕ) (t : ℝ) (ht : t ∈ Ioo 0 T) :
+
+>>> NavierStokesAndEuler\Euler\SmoothTimeFieldComposition.lean
+    29 | theorem field_lipschitz (A : SmoothTimeField K E V) (t : K) :
+
+>>> NavierStokesAndEuler\Euler\SobolevHeatGenerator.lean
+    70 | theorem heatFlow_value_hasDerivAt {q : ℕ} (hq : 2 ≤ q) (ν : ℝ) (hν : 0 < ν)
+    98 | theorem heat_value_lipschitz {q : ℕ} (hq : 2 ≤ q) (u : SobolevSpace period q) :
+   118 | theorem realHeat_value_lipschitz {q : ℕ} (hq : 2 ≤ q) (u : SobolevSpace period q) :
+
+>>> NavierStokesAndEuler\Euler\SobolevPressureTime.lean
+    51 | theorem pressureSobolev_hasDerivAt {q : ℕ}
+    67 | theorem projectedSource_hasDerivAt {q : ℕ}
+
+>>> NavierStokesAndEuler\Euler\SobolevProductJet.lean
+    17 | theorem scalarProduct_hasDerivAt (L : Vector3 →L[ℝ] ℝ) (i : Fin 4)
+
+>>> NavierStokesAndEuler\Euler\SobolevSmoothing.lean
+    25 | theorem smoothingDerivative_hasDerivAt (i : Fin 4) (f : LiftL2 period) :
+    58 | theorem smoothingDerivativeOperator_hasDerivAt (i : Fin 4) (f : LiftL2 period) :
+
+>>> NavierStokesAndEuler\Euler\SobolevTranslationDifferentiation.lean
+    15 | theorem sobolevTranslation_hasDerivAt {q : ℕ} (i : Fin 4) (u : SobolevSpace period (q+1)) :
+
+>>> NavierStokesAndEuler\Euler\SobolevWordConstraints.lean
+    15 | def sobolevGradientProjection (q : ℕ) (κ : ℝ) (m : Vector3) :
+    21 | theorem sobolevGradientProjection_value {q : ℕ} (κ : ℝ) (m : Vector3) (u : SobolevSpace period q) :
+    25 | theorem sobolevGradientProjection_word {q n : ℕ} (hn : n ≤ q) (κ : ℝ) (m : Vector3)
+    31 | theorem sobolevGradientProjection_zero {q : ℕ} (κ : ℝ) (m : Vector3) (u : SobolevSpace period q)
+    50 | theorem sobolevGradientProjection_self {q : ℕ} (κ : ℝ) (m : Vector3) (u : SobolevSpace period q)
+
+>>> NavierStokesAndEuler\Euler\StrongOperatorDerivative.lean
+    24 | theorem hasDerivAt_apply (A : ℝ → E →L[ℝ] F) (u : ℝ → E) (t : ℝ) (u' : E) (a' : F)
+
+>>> NavierStokesAndEuler\Euler\TerminalLayerRamp.lean
+    43 | theorem ramp_hasDerivAt (T L t : ℝ) : HasDerivAt (ramp T L) (rampDerivative T L t) t := by
+
+>>> NavierStokesAndEuler\Euler\TerminalTimePrimitive.lean
+    79 | theorem realPrimitive_hasDerivAt_ae_global [CompleteSpace E] (T : ℝ) (u : TimeLp T E) :
+    86 | theorem realPrimitive_hasDerivAt_ae [CompleteSpace E] (T : ℝ) (u : TimeLp T E) :
+   376 | theorem eq_realPrimitive_of_ac_hasDerivAt_ae [CompleteSpace E]
+
+>>> NavierStokesAndEuler\Euler\TimeH1ContinuousDerivative.lean
+    29 | theorem continuousIntegral_hasDerivAt (T : ℝ) (hT : 0 ≤ T)
+    88 | theorem hasDerivAt_of_continuous_representative (T : ℝ) (hT : 0 ≤ T)
+
+>>> NavierStokesAndEuler\Euler\TimeH1FieldProduct.lean
+    52 | theorem operatorPath_hasDerivAt_ae :
+    73 | theorem fieldProduct_hasDerivAt_ae (p q : TimeLp T E) (η : ℝ → E)
+
+>>> NavierStokesAndEuler\Euler\TimeH1OperatorProduct.lean
+   124 | theorem productPrimitive_hasDerivAt_ae [CompleteSpace E]
+
+>>> NavierStokesAndEuler\Euler\TimeLpCoefficientMap.lean
+    73 | theorem hasDerivAt_timeMultiplier
+    95 | theorem hasDerivAt_productDerivative
+
+>>> NavierStokesAndEuler\Euler\TimeWeakBoundary.lean
+    53 | theorem boundaryRepresentative_hasDerivAt_ae (T : ℝ) (hT : 0 ≤ T) (h : TimeLp T E) (b : E) :
+
+>>> NavierStokesAndEuler\Euler\TransverseActivationTrial.lean
+    45 | def projectionPath : C(Icc (0 : ℝ) T, U →L[ℝ] E) :=
+    49 | def projectionDerivativePath : C(Icc (0 : ℝ) T, U →L[ℝ] E) :=
+    57 | theorem projectionPath_hasDerivWithinAt (t : Icc (0 : ℝ) T) :
+    68 | theorem projectionPath_norm_le (hR : ‖R‖ ≤ 1) (t : Icc (0 : ℝ) T) :
+    78 | theorem projectionDerivativePath_norm_le (hR : ‖R‖ ≤ 1)
+
+>>> NavierStokesAndEuler\Euler\TransverseCoordinateRegularity.lean
+    53 | theorem coordinatePrimitive_hasDerivAt_ae (u : TimeLp T E) :
+
+>>> NavierStokesAndEuler\Euler\TransverseEndpointMomentum.lean
+   100 | theorem momentumPath_hasDerivAt_ae (u : TimeLp T E) :
+
+>>> NavierStokesAndEuler\Euler\TransverseGramInverse.lean
+    81 | theorem hasDerivAt_adjoint (Q : ℝ → U →L[ℝ] E) (Q₁ : U →L[ℝ] E) (t : ℝ)
+    87 | theorem hasDerivAt_gram (Q : ℝ → U →L[ℝ] E) (Q₁ : U →L[ℝ] E) (t : ℝ)
+    94 | theorem hasDerivAt_gramInverse (Q : ℝ → U →L[ℝ] E) (c : ℝ) (hc : 0 < c)
+
+>>> NavierStokesAndEuler\Euler\TransverseVariationalInverse.lean
+   163 | theorem transverseDisplacement_hasDerivAt_ae (f : TimeLp T E) :
+
+>>> NavierStokesAndEuler\Euler\TruncatedBackwardFlow.lean
+    39 | def flowData : EulerBoundedLipschitzFlow.Data E :=
+    99 | theorem curve_hasDerivAt (x : E) (s : ℝ) (hs : s ∈ Ioo 0 T) :
+   129 | theorem endpointPath_hasDerivAt (a : E) (r : ℝ) (hr : r ∈ Ioo 0 T) :
+   145 | theorem endpointPath_hasDerivAt_field (a : E) (r : ℝ) (hr : r ∈ Ioo 0 T) :
+
+>>> NavierStokesAndEuler\Euler\ViscousPathDerivative.lean
+    16 | theorem hasDerivAt_path {s q : ℕ} (hs : 2 ≤ s) (ν T : ℝ) (hT : 0 ≤ T)
+
+>>> NavierStokesAndEuler\Euler\VolterraFixedPoint.lean
+    74 | def picard (a : C(Icc (0 : ℝ) T, X)) (F : Icc (0 : ℝ) T → X → Y)
+    81 | theorem picard_bound (a : C(Icc (0 : ℝ) T, X)) (F : Icc (0 : ℝ) T → X → Y)
+    95 | theorem picard_sub_bound (a : C(Icc (0 : ℝ) T, X)) (F : Icc (0 : ℝ) T → X → Y)
+
+>>> NavierStokesAndEuler\Euler\VorticityTransport.lean
+    28 | theorem linearODE_eq_zero (w : ℝ → E) (B : ℝ → E →L[ℝ] E) (T : ℝ)
+
+>>> NavierStokesAndEuler\Euler\WeakHilbertODE.lean
+    49 | theorem lipschitzOnWith_of_dense_scalar_derivative
+    90 | theorem lipschitzOnWith_of_dense_weak_equation
+   196 | theorem hasDerivAt_of_dense_weak_equation
+
+>>> NavierStokesAndEuler\Euler\WholeSpaceGaussianEvolution.lean
+    17 | theorem average_hasDerivAt_kernel {t : ℝ} (ht : 0 < t)
+    71 | theorem average_hasDerivAt {t : ℝ} (ht : 0 < t)
+
+>>> NavierStokesAndEuler\Euler\WholeSpaceGaussianFields.lean
+    67 | theorem average_field_hasDerivAt {t : ℝ} (ht : 0 < t) (A : SmoothL2Field V) (x : Space) :
+    73 | theorem scaledAverage_field_hasDerivAt {t : ℝ} (ht : 0 < t) (A : SmoothL2Field V) (x : Space) :
+
+>>> NavierStokesAndEuler\Euler\WholeSpaceGaussianTimeKernel.lean
+    16 | theorem normalization_hasDerivAt {t : ℝ} (ht : 0 < t) :
+    27 | theorem kernel_hasDerivAt {t : ℝ} (ht : 0 < t) (y : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActivationBounds.lean
+   476 | theorem etaLinear_hasDerivAt {J : Set ℝ} (hJ : IsOpen J) {H : ScaledPoint → ℝ}
+   497 | theorem etaD_hasDerivAt {J : Set ℝ} (hJ : IsOpen J) {H : ScaledPoint → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ActivationCone.lean
+   296 | theorem reducedStress_edge_projection (F A B κ dA dB dR : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActivationContinuation.lean
+    35 | theorem projectionConstant_pos {M : ℝ} (hM : 0 ≤ M) : 0 < projectionConstant M := by
+    44 | theorem projection_identity (A B p q θ R : ℝ) :
+    49 | theorem projection_comparison {A B p q θ R M ε : ℝ} (hM : 0 ≤ M)
+   169 | theorem weightedGap_hasDerivAt {g : ℝ → ℝ} {g' X : ℝ} (hX : 0 < X)
+   241 | theorem holdModel_continuous (h j B : ℝ) {σ : ℝ} (hσ : 0 < σ) :
+   283 | theorem holdModel_chi_zero (h j B : ℝ) {σ : ℝ} (hσ : 0 < σ) (p : HoldParameter B)
+   292 | theorem holdModel_uniform_lower {h j σ : ℝ} (hsmall : NaturalAxisData.SmallParameters h j)
+
+>>> NavierStokesAndEuler\NavierStokes\ActivationHolomorphic.lean
+   269 | theorem radial_hasDerivAt {S : Set ℝ} {Ω : Set ℂ} {F : CField}
+   284 | theorem primitive_hasDerivAt {Ω : Set ℂ} {F : CField} (hΩ : IsOpen Ω)
+   334 | theorem continuation_hasDerivAt {T δ : ℝ} (hδ : 0 < δ) (hδT : 2*δ < T)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualBaseVelocityBounds.lean
+   225 | theorem heatModelCoefficient_smooth (C : ℝ) {h : ℝ} (hh : 0 < h) :
+   234 | theorem heatModelCoefficient_eq (C h : ℝ) {z : SpaceTime}
+   255 | theorem heatModelVelocity_eq (C h : ℝ) {z : SpaceTime}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCopySliceRegularity.lean
+    28 | theorem negativeProjection_continuousOn {X : Type*} [TopologicalSpace X]
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCorrectionModels.lean
+    32 | theorem modelDomain_open : IsOpen modelDomain := isOpen_lt continuous_const continuous_fst
+    33 | theorem radialModelDomain_open : IsOpen radialModelDomain :=
+    40 | theorem modelCoordinates_smoothAt (h : ℝ) {y : Model} (hy : 0 < y.1) :
+    81 | theorem modelCoordinates_original (h : ℝ) (p : Slow) :
+   104 | theorem scalarModel_smoothAt {a : ℕ → ℕ} (ha : StrictMono a) (h b : ℝ)
+   141 | theorem frequencyModel_smoothAt (n : ℕ) {y : Model} (hy : y ∈ radialModelDomain) :
+   160 | theorem axialModel_smoothAt (n : ℕ) {y : Model} (hy : 0 < y.1) :
+   165 | theorem streamModel_smoothAt (n : ℕ) {y : Model} (hy : 0 < y.1) :
+   252 | theorem targetModel_smoothAt {y : Model} (hy : 0 < y.1) :
+   441 | theorem ambient_smooth {U : Set (Slow × ℝ)} {d : PrimaryODE.FrameData Slow}
+   788 | theorem stressModel_smoothAt (n : ℕ) {y : Model} (hy : 0 < y.1) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCurrentParticularAssembly.lean
+    51 | theorem nativeMode_eq (x : CycleState (ActualInitialization.Index B N0))
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCurrentParticularBounds.lean
+   303 | theorem mode_jet_bound_local {a : E → ℂ} {Φ : E → ℝ} {x : E}
+   329 | theorem smul_mode_jet_bound_local {V : Type*} [NormedAddCommGroup V]
+   378 | theorem smoothNear_mode {a : E → ℂ} {Φ : E → ℝ} {x : E}
+   797 | theorem current_mode_physical_bound {h a b : ℝ}
+   873 | theorem current_potential_mode_bound (H : ActualParticularCycleData.Invariant σ x)
+   939 | theorem current_pressure_mode_bound (H : ActualParticularCycleData.Invariant σ x)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCurrentParticularPhysical.lean
+   122 | theorem localPotentialMode_eq (x : CycleState (Label B N0)) (l : Label B N0)
+   147 | theorem polar_angle {w : SpaceTime} (hw : PhysicalGraphBounds.radialProjection w ≠ 0) :
+   304 | theorem localPotentialMode_eq_chart (x : CycleState (Label B N0)) (l : Label B N0)
+   316 | theorem localPressureMode_eq_chart (x : CycleState (Label B N0)) (l : Label B N0)
+   325 | theorem localPotentialMode_germ_chart (x : CycleState (Label B N0)) (l : Label B N0)
+   335 | theorem localPressureMode_germ_chart (x : CycleState (Label B N0)) (l : Label B N0)
+   448 | theorem localPotentialMode_contDiffAt_of_native (x : CycleState (Label B N0))
+   463 | theorem localPressureMode_contDiffAt_of_native (x : CycleState (Label B N0))
+   528 | theorem localModes_contDiffAt_of_current_source (x : CycleState (Label B N0))
+   583 | theorem localModes_contDiffAt_of_invariant
+   778 | theorem localPotentialMode_forward_germ (x : CycleState (Label B N0)) (l : Label B N0)
+   797 | theorem localPotentialMode_curl_transport (x : CycleState (Label B N0)) (l : Label B N0)
+   863 | theorem localPotentialMode_curl_of_invariant
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCurrentWaveSupport.lean
+   465 | theorem modes_zero_of_native
+   484 | theorem current_modes_zero_off_carrier
+   503 | theorem current_modes_support
+   533 | theorem current_modes_zero
+   558 | theorem current_mode_annulus
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCycleAssembly.lean
+   284 | theorem tangent_zeroMode (l : Index B N0) (s : StripData Point)
+   289 | theorem curl_zeroMode (l : Index B N0) (s : StripData Point)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCyclePeriodicity.lean
+    91 | theorem realProjection (ha : CoefficientsTranslation U v a) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCycleResidualBounds.lean
+    46 | theorem mem_modes {M : ℕ} {j : ℤ} (hj : j.natAbs ≤ M) : j ∈ modes M := by
+   752 | theorem gaussian_modes_native (α : ℝ) (i : Fin 3) (j : ℤ) :
+   791 | theorem gaussian_modes_sum (n : ℕ) (z : Cylinder) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualEndpointInputs.lean
+    59 | theorem initialPotentialModel_eq (B N0 N : ℕ) (hN : 4 ≤ N)
+    70 | theorem initialPressureModel_eq (B N0 N : ℕ) (hN : 4 ≤ N)
+    76 | theorem initialPotentialModel_extension (B N0 N : ℕ) (hN : 4 ≤ N)
+    89 | theorem initialDirectModel_extension (B N0 N : ℕ) (hN : 4 ≤ N)
+    97 | theorem initialPressureModel_extension (B N0 N : ℕ) (hN : 4 ≤ N)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualInitialCoherence.lean
+   537 | theorem angularMode_ne (l : Label B N0 × Fin 2) (n : ℕ) : angularMode l n ≠ 0 :=
+
+>>> NavierStokesAndEuler\NavierStokes\ActualInitialization.lean
+    52 | theorem angularMode_ne_zero (l : Index B N0) (n : ℕ) : angularMode l n ≠ 0 :=
+   256 | theorem primaryBlock_zeroMode (l : Index B N0) : HarmonicWaveInteraction.ZeroMode (primaryBlock l) :=
+   299 | theorem initialResidualBlock_zeroMode (l : Index B N0) :
+   821 | theorem primary_modeSolenoidal {B N0 : ℕ} (l : Index B N0) :
+   978 | theorem angularMode_from_normal {B N0 : ℕ} (l : Index B N0) (n : ℕ)
+  1411 | theorem gaussianBlock_zeroMode {B N0 : ℕ} (l : Index B N0) : ZeroMode (gaussianBlock l) := by
+
+>>> NavierStokesAndEuler\NavierStokes\ActualInitialMean.lean
+    81 | theorem angularMode_ne_zero (l : Index B N0) (n : ℕ) : angularMode l n ≠ 0 :=
+
+>>> NavierStokesAndEuler\NavierStokes\ActualMeanPotentialRealization.lean
+   320 | theorem projection_forward (z : SpaceTime) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularControl.lean
+   868 | theorem transported_errors (d : PrimaryODE.FrameData P) (φ : Q → P)
+   889 | theorem transported_coefficient (d : PrimaryODE.FrameData P) (φ : Q → P)
+   931 | theorem transported_normal (d : PrimaryODE.FrameData P) (φ : Q → P)
+   939 | theorem transported_normalMotion (d : PrimaryODE.FrameData P) (φ : Q → P)
+   948 | theorem transported_kinematics (d : PrimaryODE.FrameData P) (φ : Q → P)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularCycleData.lean
+   382 | theorem native_mode_smooth (H : Invariant σ x) (hN : ActualCarrierGeometry.geometricThreshold ≤ N0)
+   389 | theorem native_mode_support (H : Invariant σ x) (l : Index B N0) (j : ℤ) :
+   395 | theorem native_mode_periodic (H : Invariant σ x) (T : ActualCyclePeriodicity.Periodic x)
+   402 | theorem block_eq_modes (H : Invariant σ x) (l : Index B N0) :
+   737 | theorem particularBlock_pressure_eq_modes {ι : Type} (p : CycleParameters ι)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularDynamics.lean
+  1489 | theorem modeSolenoidal_of_support {x : CycleState (Label B N0)} (Hc : PreservesCarriers x)
+  1502 | theorem modeSolenoidal {x : CycleState (Label B N0)} (Hc : PreservesCarriers x)
+  1527 | theorem cycle_modeSolenoidal {x : CycleState (Label B N0)} (Hc : PreservesCarriers x)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularPhysicalData.lean
+   133 | theorem potentialMode_eq_sum (D : AssemblyData Parameter) (f : Source) (j : ℤ) (x : Native) :
+   139 | theorem copyPotentialMode_summable (D : AssemblyData Parameter) (f : Source) (j : ℤ) (x : Native) :
+   161 | theorem rotated_potentialMode (D : AssemblyData Parameter) (f : Source) (j : ℤ)
+   173 | theorem potentialMode_eq_actual (D : AssemblyData Parameter) (H : ReferenceIdentity D)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularPotentialCoherence.lean
+   100 | theorem pressureMode_eq_copyData (x : CorrectionStep.CycleState (Label B N0))
+   117 | theorem pressureMode_eq (x : CorrectionStep.CycleState (Label B N0))
+   167 | theorem pressureMode_band_of_values (x : CorrectionStep.CycleState (Label B N0))
+   216 | theorem pressureMode_band (x : CorrectionStep.CycleState (Label B N0)) (l : Label B N0)
+   235 | theorem pressureMode_band_sq (x : CorrectionStep.CycleState (Label B N0)) (l : Label B N0)
+   265 | theorem pressureMode_band_germ (x : CorrectionStep.CycleState (Label B N0)) (l : Label B N0)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularRealization.lean
+   681 | theorem correctedMode_scaled :
+   847 | theorem bandPressureMode_eq_reference (D : AssemblyData Parameter) (h : ℝ) {Q Qr : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryBounds.lean
+   695 | theorem timeProjection_norm (L : ActualPrimary.Label B N0) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryCoherence.lean
+   675 | theorem absolutePressureMode_smooth (j : Fin 2) (L : Label B N0) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryCovariance.lean
+   103 | theorem tangentMode_zero_of_mask (j : Fin 2) (L : Label B N0) (p : Slow)
+   110 | theorem physicalTangentMode_zero_of_mask (j : Fin 2) (L : Label B N0) (p : Slow)
+   115 | theorem physicalTangentMode_eq_slot (j : Fin 2) (L : Label B N0) (p : Slow)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryDynamics.lean
+    57 | theorem rawVelocity_hasDerivAt (j : Fin 2) (L : Label B N0) {x : Native}
+   102 | theorem rawVelocity_hasDerivAt_on_slot (j : Fin 2) (L : Label B N0) {x : Native}
+   145 | theorem attachedVelocity_hasDerivAt (j : Fin 2) (L : Label B N0) {x : Native}
+   796 | theorem copyVelocity_ode (j : Fin 2) (L : Label B N0) (n : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedCommonDynamics.lean
+   402 | theorem modeSolenoidal {β : ℝ} {request : ℕ → FullPoint → SignedWaveUpdate.Vec2}
+   496 | theorem actual_modeSolenoidal (G : SignedMeanGain.Geometry) (hs : G.strip = ActualPrimaryBounds.strip)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedCurrentSupport.lean
+    57 | theorem pressureMode_zero (l : Index B N0) (u : State Point) (n : ℕ) {x : FullPoint}
+   159 | theorem pressureMode_finsum (u : State Point) (n : ℕ) {x : FullPoint}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedDynamics.lean
+    75 | theorem nativeUnit_hasDerivAt (j : Fin 2) (L : Label B N0) {x : Native}
+   115 | theorem unitPulse_ode (j : Fin 2) (L : Label B N0) (n : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedMeanBinding.lean
+   187 | theorem primaryBlock_eq_model (L : Label B N0) (j : Fin 2) :
+   228 | theorem primary_mode_view (n : ℕ) {x : Point}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPhysicalCoherence.lean
+   300 | theorem reference_vectorMode (x : FullPoint) :
+   331 | theorem reference_pressureMode (x : FullPoint) :
+   391 | theorem singletonVectorMode_eq (x : FullPoint) :
+   408 | theorem singletonPressureMode_eq (x : FullPoint) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPhysicalData.lean
+   413 | theorem rotateCoefficient_vectorMode (Y : Plane) (K : ℝ) (Phi : Cylinder → ℝ)
+  1107 | theorem referencePotential_eq_mode (L : NativeLabel f.active)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPhysicalZeros.lean
+   279 | theorem cylindricalPressureMode_zero_of_nativeQ (l : Label B N0) (u : CorrectionState.State Point)
+   311 | theorem cylindricalPressureMode_zero_of_exterior (l : Label B N0) (u : CorrectionState.State Point)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPotentialCoherence.lean
+    44 | theorem potential_eq_mode (l : SignedLabel B N0) (u : CorrectionState.State Point) (n : ℕ) :
+   122 | theorem pressureMode_of_request (l : SignedLabel B N0) (u : CorrectionState.State Point)
+   161 | theorem pressureMode_transport (x : FullPoint) (hx : x.1.2.1 ∈ ActualInitialCoherence.overlap n m) :
+   172 | theorem pressureMode_transport_weight (x : FullPoint) (hx : x.1.2.1 ∈ ActualInitialCoherence.overlap n m) :
+   184 | theorem rescaledPressureMode_transport (x : FullPoint) (hx : x.1.2.1 ∈ ActualInitialCoherence.overlap n m) :
+   199 | theorem pressureMode_transport_germ (x : FullPoint) (hx : x.1.2.1 ∈ ActualInitialCoherence.overlap n m) :
+   214 | theorem rescaledPressureMode_transport_germ (x : FullPoint) (hx : x.1.2.1 ∈ ActualInitialCoherence.overlap n m) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedStageControls.lean
+  1010 | theorem transverseProjection_norm : ‖transverseProjection‖ ≤ 1 := by
+  1244 | theorem actual_unit_ode {l : SignedLabel B N0} {n : ℕ} {k : Frequency} {x : FullPoint}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualValidBandWaves.lean
+   162 | theorem modes_zero_of_inactive (l : ActualParticularStageControls.Label B N0)
+   176 | theorem modes_eq_ordered (l : ActualParticularStageControls.Label B N0)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualWaveRegularity.lean
+   390 | structure ModeData (a : CopyData D I) (s : StripData D) (d : GraphDirections D)
+   425 | theorem periodic : CorrectionStep.OscillationPeriodic U.carrier (modeOscillation a s d e) := by
+   445 | theorem support : WaveStateRegularity.WaveSupport U r₀ r₁ (modeOscillation a s d e) := by
+   555 | theorem particularBlock_eq_modes {ι : Type} (p : CycleParameters ι)
+   706 | theorem block_eq_mode :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualWaveRegularityData.lean
+  1488 | theorem particular_mode_smooth :
+  1520 | theorem particular_mode_support :
+  1549 | theorem particular_mode_pressure_smooth {β : ℝ}
+  1593 | theorem particular_mode_periodic
+
+>>> NavierStokesAndEuler\NavierStokes\AlignedProfileSpectralCone.lean
+    82 | theorem modulated_spectral_cones
+
+>>> NavierStokesAndEuler\NavierStokes\AnalyticCoefficientBounds.lean
+    85 | theorem hasDerivAt_realJet {f : ℂ → ℂ} {x : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\AnalyticPrimitive.lean
+    51 | theorem integrand_hasDerivAt {U : Set ℂ} (ho : IsOpen U) {g : ℂ → ℂ}
+    69 | theorem segment_product_hasDerivAt {U : Set ℂ} (ho : IsOpen U) {g : ℂ → ℂ}
+    95 | theorem hasDerivAt_primitive {U : Set ℂ} (ho : IsOpen U)
+   189 | theorem hasDerivAt_real_primitive {U : Set ℂ} (ho : IsOpen U)
+   208 | theorem hasDerivAt_amplitude {U : Set ℂ} (ho : IsOpen U)
+   247 | theorem hasDerivAt_real_amplitude {U : Set ℂ} (ho : IsOpen U)
+
+>>> NavierStokesAndEuler\NavierStokes\AngularMomentReset.lean
+   514 | theorem baseE_hasDerivAt (lam e0 y : ℝ) :
+   520 | theorem modifiedE_hasDerivAt (lam e0 y0 : ℝ) (c : Coeff) (y : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\AxisAnalyticCoefficients.lean
+    18 | theorem coefficientJet_hasDerivAt (I : Window) {ε : ℝ} (_hε : 0 < ε)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisCoefficientSpace.lean
+   156 | theorem hasDerivAt_jet_interior (I : Window) (w : ℕ → ℕ → ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisEvaluation.lean
+    32 | theorem polynomialJet_hasDerivAt (n k : ℕ) (Y : ℝ) :
+   266 | theorem mixedSeries_hasDerivAt_Y (I : Window) {ε : ℝ} (hε : 0 < ε)
+   275 | theorem mixedSeries_hasDerivAt_eta (I : Window) {ε : ℝ} (hε : 0 < ε)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisEvaluationAlgebra.lean
+   212 | theorem primitive_hasDerivAt (I : Window) {ε : ℝ} (hε : 0 < ε)
+   428 | theorem parameterPrimitive_hasDerivAt (I : Window) {ε : ℝ} (hε : 0 < ε)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisHolomorphic.lean
+   289 | theorem verticalExtension_hasDerivAt (I : Window) {c : ℕ → ℝ → ℝ} {C a : ℝ}
+   365 | theorem normalizedJet_hasDerivAt_eta (I : Window) {ε : ℝ} (hε : 0 < ε)
+   379 | theorem normalizedJet_hasDerivAt_Y (I : Window) {ε : ℝ} (hε : 0 < ε)
+   424 | theorem verticalTerm_hasDerivAt_Y (I : Window) {ε : ℝ} (hε : 0 < ε)
+   434 | theorem complexProfile_hasDerivAt_Y (I : Window) {ε R s : ℝ} (hε : 0 < ε)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisHolomorphicJoint.lean
+    25 | theorem hasDerivAt_compactFamily {K : Type*} [TopologicalSpace K] [CompactSpace K]
+   116 | theorem diskProfile_hasDerivAt (I : Window) {ε R s : ℝ} (hε : 0 < ε)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisModelBounds.lean
+    16 | def model (z : ℝ) : ℝ := AxisSeries.profile 1 z
+    18 | theorem model_eq_series (z : ℝ) :
+    55 | theorem model_bounds (z : ℝ) (hz0 : 0 ≤ z) (hz1 : z ≤ 41 / 10) :
+
+>>> NavierStokesAndEuler\NavierStokes\AxisProfile.lean
+   147 | theorem hasDerivAt_leadingAxial (Z L Y : ℝ) :
+   157 | theorem hasDerivAt_leadingAxial_derivative (Z L Y : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\AxisSeries.lean
+    61 | theorem hasDerivAt_term_succ (k n : ℕ) (t : ℝ) :
+    79 | theorem hasDerivAt_bessel (k : ℕ) (t : ℝ) :
+   163 | theorem bessel_ode (k : ℕ) (t : ℝ) :
+   188 | theorem hasDerivAt_profile (χ Y : ℝ) :
+   210 | theorem profile_scaled_ode (χ Y : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\AxisymmetricFields.lean
+    23 | def projection (i : Fin 3) : Space →L[ℝ] ℝ := EuclideanSpace.proj i
+
+>>> NavierStokesAndEuler\NavierStokes\BasePhaseGeometry.lean
+   593 | theorem angularMode_ne_zero (i : ι) : a.angularMode i ≠ 0 :=
+
+>>> NavierStokesAndEuler\NavierStokes\BoundaryAxisJets.lean
+    71 | theorem axisJet_hasDerivAt_pos {F : ℝ × P → E} {z : P}
+
+>>> NavierStokesAndEuler\NavierStokes\ClosedNativeWaveIdentities.lean
+    39 | theorem along_along_mode_at {V : D → D} (κ : ℝ)
+    79 | theorem cylindricalLaplacian_mode_at (R : D → ℝ) {Vr Vθ Vz : D → D} (κ : ℝ)
+   121 | theorem cylindricalVectorLaplacian_mode_at (R : D → ℝ) {Vr Vθ Vz : D → D} (κ : ℝ)
+   165 | theorem vectorLaplacian_mode_split_at (R : D → ℝ) {Vr Vθ Vz : D → D} (κ : ℝ)
+   182 | theorem linearResidual_mode_split_at (ε κ : ℝ) (R b F G : D → ℝ)
+   264 | theorem vectorMode_contDiffAt (K : ℝ) {Φ : D → ℝ} {a : D → ComplexVector} {x : D}
+
+>>> NavierStokesAndEuler\NavierStokes\CommonCoverSolve.lean
+   439 | theorem anchoredSolve_hasDerivAt (k : Frequency)
+   462 | theorem copySolve_alongPath_hasDerivAt (k : Frequency)
+   939 | theorem negativeTangentProjection_apply {H : Type} [NormedAddCommGroup H]
+
+>>> NavierStokesAndEuler\NavierStokes\CopyAngularInvariance.lean
+   385 | theorem mode_translate {a : D → ℂ} (ha : Invariant θ a) (hΦ : AffinePhase θ m Φ)
+   393 | theorem vectorMode_translate {a : D → HarmonicCalculus.ComplexVector}
+   403 | theorem mode_eq_field_along {P : Type} {f : D → ℂ}
+   415 | theorem vectorMode_eq_field_along_component {P : Type} {a : D → HarmonicCalculus.ComplexVector}
+   439 | theorem mode_eq_field_single {f : P × ℝ → ℂ} {Φ : P × ℝ → ℝ} {m : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\CopySolveCompatibility.lean
+   278 | theorem solution_zero_smul (hab : a ≤ b) (A : ParametricODE.Coefficient a b E)
+   283 | theorem solutionExtension_zero_smul (hab : a ≤ b) (A : ParametricODE.Coefficient a b E)
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectedPressureBounds.lean
+    68 | theorem relative_eta_hasDerivAt {d : TailData} {K : ℝ}
+   152 | theorem editDensity_hasDerivAt_eta {d : TailData} {K : ℝ}
+   342 | theorem correctedPi_hasDerivAt_y {d : TailData} {K : ℝ}
+   356 | theorem pressureChange_hasDerivAt_eta {d : TailData} {K : ℝ}
+   380 | theorem correctedPi_hasDerivAt_eta {d : TailData} {K : ℝ}
+   683 | theorem pressureChange_hasDerivAt_y {d : TailData} {K : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionInitialization.lean
+  4608 | theorem tangentMode_eq_source (j : Fin 2) (L : Label B N0) (p : PhaseCalculus.Slow)
+  4629 | theorem tangentMode_diagonal_covariance (L : Label B N0) (p : PhaseCalculus.Slow)
+  4648 | theorem physicalTangentMode_diagonal_covariance (L : Label B N0) (p : PhaseCalculus.Slow)
+  4667 | theorem tangentMode_pair_covariance (L : Label B N0) (p : PhaseCalculus.Slow)
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionInitializationNoOptions.lean
+  4619 | theorem tangentMode_eq_source (j : Fin 2) (L : Label B N0) (p : PhaseCalculus.Slow)
+  4640 | theorem tangentMode_diagonal_covariance (L : Label B N0) (p : PhaseCalculus.Slow)
+  4659 | theorem physicalTangentMode_diagonal_covariance (L : Label B N0) (p : PhaseCalculus.Slow)
+  4678 | theorem tangentMode_pair_covariance (L : Label B N0) (p : PhaseCalculus.Slow)
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionState.lean
+   449 | theorem rank_model_rows (r : RankData S) (c : Context (Lift S)) (u : State (Lift S))
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionStep.lean
+  3907 | theorem linearBlockField_eq_modeResidual {U : Set D} (hU : IsOpen U)
+  4308 | theorem SignedParameters.Dynamics.modeSolenoidal
+  7079 | theorem NativeDynamics.modeSolenoidal (d : NativeDynamics h request) (i₀ : I) (hκ : κ ≤ 1 / 2)
+  7199 | theorem modeSolenoidal (hκ : κ ≤ 1 / 2)
+  8774 | theorem block_zeroMode_pull {D E : Type} [NormedAddCommGroup D] [NormedSpace ℝ D]
+  8813 | theorem particularBlock_zero (l : ι) : HarmonicWaveInteraction.ZeroMode (p.particularBlock v c u l) :=
+  9817 | theorem finalBlock_zero (hold : ∀ l, HarmonicWaveInteraction.ZeroMode (v.blocks l)) :
+
+>>> NavierStokesAndEuler\NavierStokes\CurlClassBounds.lean
+   371 | theorem cylindricalCurl_vectorMode (R : D → ℝ) (Vr Vθ Vz : D → D) (K : ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\CurrentParticularLabelBounds.lean
+   167 | theorem current_modes_window
+   191 | theorem finite_modes_jet_bound (n : ℕ) {w : SpaceTime}
+   227 | theorem modes_card (N : ℕ) : (ParticularWaveAssembly.modes N).card = 2 * N := by
+   317 | theorem current_modes_contDiffAt (l : Label B N0) (j : ℤ) (hj : j ≠ 0) (n : ℕ)
+   348 | theorem current_modes_contDiffOn (l : Label B N0) (j : ℤ) (hj : j ≠ 0) (n : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\CurrentParticularPhysicalCoherence.lean
+    32 | theorem localPotentialMode_eq_of_native
+    54 | theorem localPressureMode_eq_of_native
+
+>>> NavierStokesAndEuler\NavierStokes\CurrentPhysicalModeGerms.lean
+    79 | theorem radialProjection_eq_sqrt_smul (n : ℕ) (w : SpaceTime) :
+   154 | theorem localPotentialMode_eq (x : CycleState (Label B N0)) (l : Label B N0)
+   173 | theorem localPressureMode_eq (x : CycleState (Label B N0)) (l : Label B N0)
+   189 | theorem localPotentialMode_germ (x : CycleState (Label B N0)) (l : Label B N0)
+   203 | theorem localPressureMode_germ (x : CycleState (Label B N0)) (l : Label B N0)
+
+>>> NavierStokesAndEuler\NavierStokes\CurrentPhysicalRadialClosure.lean
+    39 | theorem radialScale_projection (w : SpaceTime) (c : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\CurrentSignedCurl.lean
+   384 | theorem pressureMode_eq_exact (l : SignedLabel B N0) (u : CorrectionState.State Point)
+   416 | theorem realPressureMode_periodic (l : SignedLabel B N0) (u : CorrectionState.State Point)
+
+>>> NavierStokesAndEuler\NavierStokes\CycleMeanEquation.lean
+    86 | theorem singleMode_zero {b : HarmonicBlock D} (hz : ZeroMode b) (n : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\CylindricalResidual.lean
+   283 | theorem contDiffAt_encode {w : Space → Space} {q : Space} {n : WithTop ℕ∞}
+   287 | theorem fderiv_encode {w : Space → Space} {q : Space}
+   295 | theorem dCoord_encode {w : Space → Space} {q : Space}
+   308 | theorem dCoord_dCoord_encode {w : Space → Space} {q : Space}
+   335 | theorem scalarLaplacian_encode {w : Space → Space} {q : Space}
+   350 | theorem encode_components (f : Space → Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\EndpointExtension.lean
+    62 | theorem hasDerivAt_glue {a : ℝ} {left right leftDeriv rightDeriv : ℝ → V}
+    90 | theorem hasDerivAt_gluedJet {a : ℝ} {left right : ℝ → V}
+
+>>> NavierStokesAndEuler\NavierStokes\EndpointLimits.lean
+    55 | theorem hasDerivAt_leftExtension {a x : ℝ} {L v : V} {f : ℝ → V}
+
+>>> NavierStokesAndEuler\NavierStokes\EvenSmoothDescent.lean
+   204 | theorem hasDerivAt_descent_pos {f : ℝ → E} (hf : ContDiff ℝ ∞ f)
+
+>>> NavierStokesAndEuler\NavierStokes\ExtendedHeatDebts.lean
+    48 | theorem integral_chain_hasDerivAt (n : ℕ) (ν : ℝ) :
+   115 | theorem correctionJet_hasDerivAt {h : ℝ} (hh : 0 < h) (K X : ℝ) (n : ℕ) (ν : ℝ) :
+   214 | theorem squareCorrectionJet_hasDerivAt {h : ℝ} (hh : 0 < h) (K X : ℝ) (n : ℕ) (ν : ℝ) :
+   256 | theorem editJet_hasDerivAt {h : ℝ} (hh : 0 < h) (K X : ℝ) (square : Bool) (n : ℕ) (ν : ℝ) :
+   364 | theorem weightedDebtJet_hasDerivAt (square : Bool) (n : ℕ) (ν : ℝ) :
+   399 | theorem nuDebtJet_hasDerivAt (d : TailData) {K : ℝ} (hK : 1 ≤ K) (square : Bool)
+   591 | theorem etaDebt_hasDerivAt (d : TailData) {K : ℝ} (hK : 1 ≤ K) (square : Bool)
+
+>>> NavierStokesAndEuler\NavierStokes\FinalSlowBase.lean
+   212 | theorem spectral_cones (hcone : LeadingStressWeights.FullTrueCone v)
+
+>>> NavierStokesAndEuler\NavierStokes\FiveProfileMoments.lean
+   263 | def GoodExponent (b : ℝ) : Prop := b ≠ -1 / 2 ∧ b ≠ 1 / 2 ∧ b ≠ 3 / 2
+   265 | theorem good_initial : GoodExponent (1 / 10 : ℝ) := by norm_num [GoodExponent]
+   267 | theorem good_outgoing (lam : ℝ) (hlam : 0 < lam) : GoodExponent (-1 / 2 - lam) := by
+   276 | theorem axialPowers_injective (b : ℝ) (hb : GoodExponent b) : Injective (axialPowers b) := by
+   282 | theorem angularPowers_injective (b : ℝ) (hb : GoodExponent b) : Injective (angularPowers b) := by
+   342 | theorem linearEquiv_apply (P : Patch) (b : ℝ) (hb : GoodExponent b) (c : Coeff) :
+   356 | theorem normalizedMap_identity (P : Patch) (b : ℝ) (hb : GoodExponent b) (c : Coeff) :
+   411 | theorem exists_normalized_repair (P : Patch) (b : ℝ) (hb : GoodExponent b) :
+   656 | theorem physicalMoments_hasFDerivAt_zero (P : Patch) (b A G : ℝ) (hb : GoodExponent b)
+   805 | theorem compact_parameter_repair (P : Patch) (b : ℝ) (hb : GoodExponent b)
+
+>>> NavierStokesAndEuler\NavierStokes\FlatCutoff.lean
+    89 | theorem polynomialEdge_hasDerivAt {c : ℝ} (hc : 0 < c) (p : ℝ[X]) (x : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\FlatKernelBounds.lean
+    49 | theorem hasDerivAt_denominator {x t : ℝ} (ht : 0 ≤ t) :
+    59 | theorem hasDerivAt_inv_denominator {x t : ℝ} (ht : 0 ≤ t) :
+    65 | theorem hasDerivAt_coordinate {x t : ℝ} (ht : 0 ≤ t) :
+   116 | theorem Expr.hasDerivAt_eval (e : Expr) {b : ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\FlatPrimitive.lean
+    45 | theorem primitive_hasDerivAt {c : ℝ} (hc : 0 < c) (j : ℕ)
+   112 | theorem edge_hasDerivAt {c : ℝ} (hc : 0 < c) (x : ℝ) :
+   126 | theorem scale_hasDerivAt {c : ℝ} (hc : 0 < c) (j : ℕ) (x : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\FlatPrimitiveFactor.lean
+    65 | theorem coordinate_hasDerivAt (x : ℝ) {t : ℝ} (ht : 0 ≤ t) :
+
+>>> NavierStokesAndEuler\NavierStokes\FourierAlias.lean
+   499 | theorem fourierSourceJet_eq_parameterJet (d : Direction) {f : State → ℂ}
+   522 | theorem fourierSourceJet_properties (d : Direction) {a b : ℝ} {f : State → ℂ}
+   542 | theorem cutoffAlias_fourierSourceJet (d : Direction) {a b M : ℝ} {f : State → ℂ}
+
+>>> NavierStokesAndEuler\NavierStokes\FuturePressureBounds.lean
+    36 | theorem logClock_hasDerivAt (d : TailData) (y : ℝ) :
+   316 | theorem futureMass_hasDerivAt (d : TailData) (y : ℝ) (n : ℕ) (eta : ℝ) :
+   332 | theorem Pi_hasDerivAt_eta (d : TailData) (y eta : ℝ) :
+   347 | theorem Pi_second_hasDerivAt_eta (d : TailData) (y eta : ℝ) :
+   445 | theorem Pi_hasDerivAt_y (d : TailData) (y eta : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\GaussianEnvelope.lean
+   143 | theorem hasDerivAt_netGrowth (lam u s : ℝ) :
+   213 | theorem hasDerivAt_referenceRate (lam u ell time : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\GlobalSlowProfiles.lean
+  1148 | theorem partialX_hasDerivAt {f : Field} {w : ℝ × ℝ} (hf : DifferentiableAt ℝ f w) :
+  1153 | theorem partialEta_hasDerivAt {f : Field} {w : ℝ × ℝ} (hf : DifferentiableAt ℝ f w) :
+  1691 | theorem pressureFromSource_hasDerivAt {S : Set ℝ} (hS : IsOpen S) (q : EvenProfile S)
+
+>>> NavierStokesAndEuler\NavierStokes\GluedStageEstimates.lean
+   489 | theorem localPotential_bound_of_modes (m : ℕ) {r : ℝ}
+   512 | theorem localPressure_bound_of_modes (m : ℕ) {r : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\GraphCalculus.lean
+    70 | theorem hasDerivAt_graph_radial (d : ℝ) (vr vt : Plane) (r t : ℝ) (hr : r ≠ 0) :
+    79 | theorem hasDerivAt_graph_time (d : ℝ) (vr vt : Plane) (r t : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\GraphRestriction.lean
+    79 | theorem hasDerivAt_pullback (F : ℝ × A → E) (γ : ℝ → A)
+
+>>> NavierStokesAndEuler\NavierStokes\GrowingMode.lean
+   121 | theorem hasDerivAt_coordinate {z : ℝ → State} {z' : State} {t : ℝ}
+   260 | theorem hasDerivAt_weighted_scalar
+   365 | theorem scaled_growing_mode_bounds
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicCalculus.lean
+   119 | theorem contDiffOn_mode {U : Set E} (κ : ℝ) {Φ : E → ℝ} {a : E → ℂ}
+   125 | theorem along_mode (V : E → E) (κ : ℝ) {Φ : E → ℝ} {a : E → ℂ} {x : E}
+   137 | theorem along_along_mode {U : Set E} {V : E → E} (κ : ℝ)
+   214 | theorem cylindricalLaplacian_mode {U : Set E} (R : E → ℝ)
+   235 | theorem cylindricalLaplacian_mode_normal {U : Set E} (R : E → ℝ)
+   284 | theorem cylindricalLaplacian_mode_angular_independent {U : Set E} (R : E → ℝ)
+   339 | theorem cylindricalVectorLaplacian_vectorMode {U : Set E} (R : E → ℝ)
+   399 | theorem cylindricalDivergence_vectorMode (R : E → ℝ) (Vr Vθ Vz : E → E)
+   669 | theorem graph_deriv_radial_mode (d : ℝ) (vr vt : GraphCalculus.Plane) (κ : ℝ)
+   689 | theorem graph_deriv_time_mode (d : ℝ) (vr vt : GraphCalculus.Plane) (κ : ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicFields.lean
+   610 | theorem character_hasDerivAt (j : ℤ) (θ : ℝ) :
+   652 | theorem field_hasDerivAt_angle {α : Type*} (c : Coefficients α) (k : ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicMeanInteraction.lean
+   576 | theorem residualDifferenceBlock_zero_mode (c : CorrectionState.Context D)
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicResidual.lean
+  1537 | theorem residualBlock_zero_mode (c : CorrectionState.Context D) (s : CorrectionState.State D)
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicSourceSupport.lean
+    98 | theorem realProjection (hc : NonzeroSupported K c) : NonzeroSupported K (realCoefficients c) := by
+   668 | theorem realProjection (hc : NonzeroSupportedOn U K c) :
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicStructurePreservation.lean
+    35 | theorem singleMode_addBlock (a b : CorrectionState.HarmonicBlock D) (j : ℤ) (n : ℕ) :
+    55 | theorem singleMode_addBlock_of_sameCarrier {a b : CorrectionState.HarmonicBlock D}
+    67 | theorem singleMode_contDiffOn {U : Set D} {b : CorrectionState.HarmonicBlock D}
+   112 | theorem modeSolenoidal_addBlock_withCarrier {s : StripData D}
+   131 | theorem modeSolenoidal_addBlock {s : StripData D}
+   147 | theorem zeroMode_addBlock {a b : CorrectionState.HarmonicBlock D}
+   164 | theorem zeroMode_withCarrier {a b : CorrectionState.HarmonicBlock D}
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicWaveInteraction.lean
+    65 | theorem projection_norm : ‖projection (D := D)‖ ≤ 1 := by
+   121 | theorem singleMode_eq (b : CorrectionState.HarmonicBlock D) (j : ℤ) (n : ℕ)
+   135 | def ModeSolenoidal (s : StripData D) (c : CorrectionState.Context D)
+   277 | def ZeroMode (b : CorrectionState.HarmonicBlock D) : Prop :=
+   281 | theorem amplitude_zero {b : CorrectionState.HarmonicBlock D} (hb : ZeroMode b) (n : ℕ) :
+   839 | theorem waveChange_projection_split (c : CorrectionState.Context D) (u : CorrectionState.State D)
+   955 | theorem modeSolenoidal_of_full {s : StripData D} (c : CorrectionState.Context D)
+
+>>> NavierStokesAndEuler\NavierStokes\HeatSwitchCone.lean
+   192 | theorem radialJet_hasDerivAt {f : Raw → ℝ} (hf : ContDiff ℝ ∞ f)
+
+>>> NavierStokesAndEuler\NavierStokes\HeatSwitchHistoryDerivatives.lean
+    57 | theorem integral_hasDerivAt {f : ℝ → ℝ} (hf : Continuous f) (a y : ℝ) :
+    62 | theorem logI_hasDerivAt (F : Profile) {XR C : ℝ} (w : HeatedOutgoing.CompensationWitness F XR C)
+    81 | theorem logS_hasDerivAt (F : Profile) {XR C : ℝ} (w : HeatedOutgoing.CompensationWitness F XR C)
+    97 | theorem logPi_hasDerivAt (F : Profile) {XR C : ℝ} (w : HeatedOutgoing.CompensationWitness F XR C)
+   256 | theorem logI_eta_hasDerivAt (F : Profile) {XR C : ℝ}
+   268 | theorem logS_eta_hasDerivAt (F : Profile) {XR C : ℝ}
+   282 | theorem logPi_eta_hasDerivAt (F : Profile) {XR C : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\HeatTailHistoryLimits.lean
+    85 | theorem tailKernel_hasDerivAt {h : ℝ} (hh : 0 < h) (square : Bool) (k : ℝ)
+    90 | theorem tailJet_hasDerivAt {h k X : ℝ} (hh : 0 < h) (hk : 0 < k) (hX : 1 ≤ X)
+   149 | theorem etaTail_hasDerivAt {h k X : ℝ} (hh : 0 < h) (hk : 0 < k) (hX : 1 ≤ X)
+   471 | theorem angularHistory_hasDerivAt {F : Profile} {XR C : ℝ} (w : CompensationWitness F XR C)
+   481 | theorem energyHistory_hasDerivAt {F : Profile} {XR C B : ℝ}
+   492 | theorem pressure_hasDerivAt (F : Profile) {XR : ℝ} (hXR : 0 < XR) (c : ℝ → Coeff)
+   622 | theorem heatH_hasDerivAt {h X : ℝ} (hh : 0 < h) (D η : ℝ) (hX : 0 < X) :
+   661 | theorem H_hasDerivAt (F : Profile) {XR : ℝ} (hXR : 0 < XR) (c : ℝ → Coeff)
+
+>>> NavierStokesAndEuler\NavierStokes\HolomorphicFamily.lean
+   242 | theorem hasDerivAt_parameter (c : ℂ) {σ : ℝ} {S : Set ℝ} (hS : IsOpen S)
+   259 | theorem hasDerivAt_complex (c : ℂ) {ρ σ : ℝ} (hgap : ρ < σ)
+
+>>> NavierStokesAndEuler\NavierStokes\InitialDyadicSource.lean
+   290 | theorem realProjection (hc : FlatCoefficients c x) :
+
+>>> NavierStokesAndEuler\NavierStokes\InitialHarmonicContinuation.lean
+    41 | theorem nativeMap_time {z : Model} (hz : z ∈ modelStrip) : 0 < (nativeMap z).1.2.2 := by
+    45 | theorem nativeMap_q {z : Model} (hz : z ∈ modelStrip) :
+    55 | theorem nativeMap_radius {z : Model} (hz : z ∈ modelStrip) :
+   265 | theorem modelStrip_open : IsOpen modelStrip := isOpen_Ioo.prod isOpen_univ
+   269 | theorem modelSource_smooth {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+   274 | theorem modelSource_support {E : Type*} [Zero E] (L : ActualPrimary.Label B N0)
+   284 | theorem modelSource_zero_jet_off_support {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+   297 | theorem modelSource_bounded {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+   329 | theorem velocity_model_bounded (j : Fin 2) (L : ActualPrimary.Label B N0) (m : ℕ) :
+   335 | theorem pressure_model_bounded (j : Fin 2) (L : ActualPrimary.Label B N0) (m : ℕ) :
+   404 | theorem nativeCoordinates_mem {x : Native} (ht : 0 < x.1.2.2) : nativeCoordinates x ∈ modelStrip := by
+   425 | structure ModelContinuation (L : ActualPrimary.Label B N0) (f : Native → E) where
+   522 | theorem periodized_smooth (e : ModelContinuation L f) (j : Fin 2) :
+   542 | theorem periodized_agrees (e : ModelContinuation L f) (j : Fin 2) {x : Native}
+   549 | theorem periodized_radial (e : ModelContinuation L f) (j : Fin 2) {x : Native}
+
+>>> NavierStokesAndEuler\NavierStokes\InitialPhysicalData.lean
+  1841 | theorem liftedPotential_eq_mode (l : SignedLabel B N0) (n : ℕ) (x : Point) :
+  1861 | theorem physicalPotential_eq_mode (l : SignedLabel B N0) (n : ℕ)
+  1976 | theorem potential_periodized_mode (l : SignedLabel B N0) (i : Fin 3)
+  2007 | theorem pressure_periodized_mode (l : SignedLabel B N0)
+  2239 | theorem physicalPressure_mode (l : SignedLabel B N0) (z : ProblemStatement.SpaceTime) :
+
+>>> NavierStokesAndEuler\NavierStokes\IntervalCopyTransport.lean
+    29 | theorem anchoredSolve_hasDerivAt (d : LinearData P V E) (g : Geometry)
+
+>>> NavierStokesAndEuler\NavierStokes\JointODE.lean
+    52 | theorem hasDerivAt_affineTime (a t s : ℝ) :
+   137 | theorem actualSolution_hasDerivAt (hab : a ≤ b) {U : Set P}
+
+>>> NavierStokesAndEuler\NavierStokes\LabelSupportPreservation.lean
+   340 | theorem modeBlock_inputSupport {U : Set D} {K : ℕ → Set D}
+   478 | theorem particular_mode_inputSupport (j : ℤ) (l : Label) :
+
+>>> NavierStokesAndEuler\NavierStokes\LeadingStress.lean
+    64 | theorem partialX_hasDerivAt {f : Field} {w : Point} (hf : DifferentiableAt ℝ f w) :
+   266 | theorem hasDerivAt_radialSlice {S : SimilarityProfile.PhysicalProfile}
+
+>>> NavierStokesAndEuler\NavierStokes\LiftedMeanResidual.lean
+   231 | theorem hasDerivAt_theta {U : Set D} (hU : IsOpen U) {f : D × ℝ → E}
+
+>>> NavierStokesAndEuler\NavierStokes\LinearWaveResidual.lean
+   135 | theorem gradient_mode (R : E → ℝ) (Vr Vθ Vz : E → E) (κ : ℝ)
+   150 | theorem linearAdvection_mode (R b F G : E → ℝ) (Vr Vθ Vz : E → E) (κ : ℝ)
+   186 | theorem vectorLaplacian_mode_split {U : Set E} (R : E → ℝ)
+   206 | theorem linearResidual_mode_split {U : Set E} (ε κ : ℝ) (R b F G : E → ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\LoopMoments.lean
+   267 | theorem oneSidedPair_lower_projection (m p d V : ℝ) (hp : p ≠ 0) :
+   272 | theorem oneSidedPair_upper_projection (m p d V : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\LoopVariance.lean
+    58 | theorem moment_hasDerivAt (n : ℕ) (s : ℝ) :
+    82 | theorem normalizer_hasDerivAt (s : ℝ) : HasDerivAt expNormalizer (moment 1 s) s := by
+   139 | theorem logSlope_hasDerivAt (s : ℝ) :
+   178 | theorem baseVariance_hasDerivAt (s : ℝ) :
+   246 | theorem logSlope_hasDerivAt_zero : HasDerivAt logSlope (1 / 2) 0 := by
+   251 | theorem baseVariance_hasDerivAt_zero : HasDerivAt baseVariance 0 0 := by
+   254 | theorem baseVariance_deriv_zero : deriv baseVariance 0 = 0 := baseVariance_hasDerivAt_zero.deriv
+   256 | theorem baseVariance_deriv_hasDerivAt_zero : HasDerivAt (deriv baseVariance) 1 0 := by
+   340 | theorem signedRoot_hasDerivAt_zero : HasDerivAt signedRoot (Real.sqrt (1 / 2)) 0 := by
+   638 | theorem scaledRoot_hasDerivAt (d p μ : ℝ) :
+   856 | theorem solvedTilt_projection (p₁ m d p r : ℝ) (hd : 0 < d)
+
+>>> NavierStokesAndEuler\NavierStokes\MatchingConeBounds.lean
+    22 | theorem logShape_hasDerivAt (eta : ℝ) :
+    95 | theorem shapeModel_continuous (h j B : ℝ) {sigma : ℝ} (hsigma : 0 < sigma) :
+   107 | theorem shapeModel_zero_lower {h j sigma B : ℝ} (hs : SmallParameters h j)
+   129 | theorem shapeModel_uniform_lower {h j sigma : ℝ} (hs : SmallParameters h j)
+   229 | theorem angularGap_hasDerivAt {D : RadialDomain} (P : Profiles D) (h : ℝ)
+   566 | theorem shapeValue_hasDerivAt_x (C T : ℝ) (li : ℝ → ℝ) {X : ℝ} (hX : 0 < X) (eta : ℝ) :
+   591 | theorem shapeValue_hasDerivAt_eta (C T : ℝ) {li : ℝ → ℝ} {X eta : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\MeanChartCompatibility.lean
+  1314 | theorem slowProjection_physicalToChart (h : ℝ) (n i : ℕ) (z : PressureStream.Lift Plane) :
+
+>>> NavierStokesAndEuler\NavierStokes\MeanRankUpdate.lean
+   549 | theorem modelLength_contDiffOn :
+   554 | theorem modelVelocity_contDiffOn (A : ℝ) :
+   559 | theorem modelAmplitude_contDiffOn (coord B : ℝ) :
+   574 | theorem angularModel_contDiffOn (coord A B lam a b : ℝ) (hB : B ≠ 0) (d : Debt) :
+   585 | theorem axialModel_contDiffOn (coord A B lam a b : ℝ) (hB : B ≠ 0) (d : Debt) :
+   602 | theorem modelToInverse_contDiffOn (coord : ℝ) :
+   608 | theorem modelToInverse_slope {q : ℝ} (hq : 0 < q) (coord R η : ℝ) :
+   624 | theorem modelBox_slope_pos {coord qlo qhi rlo rhi : ℝ} (hc : 0 < coord) (hc1 : coord < 1)
+   632 | theorem modelBox_image_isCompact {qlo qhi rlo rhi : ℝ} (hqlo : 0 < qlo) (coord : ℝ) :
+   637 | theorem inverseCoordinates_mem_modelBox {coord qlo qhi rlo rhi : ℝ}
+  1512 | theorem model_compactIntegral_smooth {S : Set ModelPoint} (hS : IsOpen S)
+  1539 | theorem primitiveModel_contDiffOn (coord A B lam a b : ℝ) (hB : B ≠ 0) (d : Debt) :
+  1553 | theorem primitiveModel_zero {coord A B lam a b : ℝ} (hlam : 0 < lam) (hB : B ≠ 0)
+
+>>> NavierStokesAndEuler\NavierStokes\MixedAxisPreservation.lean
+   309 | theorem radialProjection_origin (t : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ModeSolenoidalReindex.lean
+    30 | theorem singleMode_pull (e : D ≃ₗᵢ[ℝ] E) (b : CorrectionState.HarmonicBlock E)
+    63 | theorem singleMode_divergence_pull (e : D ≃ₗᵢ[ℝ] E)
+    92 | theorem modeSolenoidal_pull (e : D ≃ₗᵢ[ℝ] E) {s : StripData E}
+
+>>> NavierStokesAndEuler\NavierStokes\ModulatedCone.lean
+  1022 | theorem rows_hasDerivAt {D : RadialDomain} (P : Profiles D) {p : Point} (hp : p ∈ D.carrier) :
+
+>>> NavierStokesAndEuler\NavierStokes\ModulatedStockBounds.lean
+   135 | theorem stockMap_lipschitz_on_dataSet (h μ R : ℝ) (hμ : 0 < μ)
+   225 | theorem profile_stocks_lipschitz {D : RadialDomain} (Q : Profiles D) (h : ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\MovingFrameODE.lean
+   263 | theorem hasDerivAt_pack {r : ℝ → ℝ} {w : ℝ → Plane} {r' v : ℝ} {w' : Plane}
+   270 | theorem hasDerivAt_normal {β ρ : ℝ → ℝ} {B : ℝ → Frame}
+   280 | theorem hasDerivAt_tangent {ρ x y : ℝ → ℝ} {B : ℝ → Frame}
+   293 | theorem hasDerivAt_projected_iff {β ρ x y : ℝ → ℝ} {B : ℝ → Frame}
+   461 | theorem hasDerivAt_quarterTurn_of_rotation {K : ℝ → Plane} {v rot : ℝ}
+   469 | theorem reconstructed_frame_hasDerivAt {n : ℝ → Space} {n' : Space} {v : ℝ}
+   727 | theorem hasDerivAt_modal {p q h : ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\NaturalAxisCoefficients.lean
+   502 | theorem AnalyticInputs.realPhase_hasDerivAt {h j σ : ℝ} {P : ℝ → ℝ}
+   510 | theorem AnalyticInputs.realAmplitude_hasDerivAt {h j σ : ℝ} {P : ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\NaturalCore.lean
+   203 | theorem radialPrimitive_hasDerivAt {Λ : ℝ} {f : ℝ × ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\NaturalEntrance.lean
+   142 | theorem radial_flux_hasDerivAt {f : ℝ → ℝ} {X : ℝ} (hf : ContDiffAt ℝ 2 f X) :
+
+>>> NavierStokesAndEuler\NavierStokes\NaturalProfile.lean
+    72 | theorem pullback_hasDerivAt_Y {F : ℝ × ℝ → ℝ}
+   251 | theorem uStar_hasDerivAt (j η : ℝ) : HasDerivAt (NaturalAxisData.U j) 4 η := by
+
+>>> NavierStokesAndEuler\NavierStokes\NilpotentVolterra.lean
+    84 | theorem regularPrimitive_hasDerivAt_zero (c : ℕ) {f : ℝ → E} (hf : Continuous f) :
+   113 | theorem regularPrimitive_hasDerivAt_ne_zero [CompleteSpace E] (c : ℕ)
+   140 | theorem regularPrimitive_hasDerivAt [CompleteSpace E] (c : ℕ)
+   757 | theorem liftedField_hasDerivAt {R : ℝ} (hR : 0 ≤ R) (A₀ A₁ : ℂ → CoefficientPath R)
+
+>>> NavierStokesAndEuler\NavierStokes\NominalConeAssembly.lean
+  1195 | theorem projection_eq_initial (h X0 T κ : ℝ) (I : HistoryRow → ℝ → ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\NormalScaling.lean
+    38 | theorem negativeTangentProjection_smul (n : H) {s : ℝ} (hs : s ≠ 0) :
+
+>>> NavierStokesAndEuler\NavierStokes\OffplaneCorrectionExtensions.lean
+   153 | theorem modelDomain_open : IsOpen modelDomain :=
+   156 | theorem stableModel_contDiffOn {coord : ℝ} (hc : 0 < coord) (hc1 : coord < 1) :
+   164 | theorem stableModel_mem {coord : ℝ} {p : Lift}
+   189 | def ModelSupported {V : Type*} [Zero V] (a b : ℝ) (F : Model → V) : Prop :=
+   193 | def ModelPeriodic (F : Model → ℝ) : Prop :=
+   197 | theorem continuedSource_periodic {coord : ℝ} {F : Model → ℝ} (hF : ModelPeriodic F)
+   203 | theorem continuedSource_supported {coord a b : ℝ} {F : Model → ℝ}
+   571 | theorem referenceSolve_model_supported
+   690 | theorem rankAngular_model_supported (coord A B lam a b : ℝ) (hab : a < b)
+   698 | theorem rankAxial_model_supported (coord A B lam a b : ℝ) (hab : a < b)
+   749 | theorem radius_pos_of_projection {w : SpaceTime}
+   753 | theorem radius_contDiffAt {w : SpaceTime} (hw : PhysicalGraphBounds.radialProjection w ≠ 0) :
+   877 | theorem mean_model_extensions {h a b d : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   902 | theorem temporal_mean_model_extension {h a b d : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   918 | theorem mean_models_supported {coord a b d : ℝ} (hc : 0 < coord) (hc1 : coord < 1)
+
+>>> NavierStokesAndEuler\NavierStokes\OscillatoryCurl.lean
+   111 | theorem carrier_hasDerivAt {k : ℝ} (hk : k ≠ 0) (s : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\OutgoingDilation.lean
+   536 | theorem patch_model (F : Profile) (XR eta X : ℝ) (hXR : 0 < XR)
+
+>>> NavierStokesAndEuler\NavierStokes\OutgoingEntranceCone.lean
+    35 | theorem historyAverage_hasDerivAt {b : ℝ → ℝ} (hb : Continuous b) (b₀ y : ℝ) :
+   106 | theorem averagedDrop_hasDerivAt (c : Parameters) (y : ℝ) :
+   188 | theorem dropCoefficient_hasDerivAt {m y : ℝ} (hm : 0 < m) (hy : 0 < y) :
+   263 | theorem angularLag_hasDerivAt (c : Parameters) (h η y : ℝ) :
+   547 | theorem clockEnergy_hasDerivAt (c : Parameters) (y : ℝ) :
+   554 | theorem weightedClockEnergy_hasDerivAt (c : Parameters) (y : ℝ) :
+   677 | theorem shape_hasDerivAt (η : ℝ) :
+   687 | theorem shapeSquare_hasDerivAt (η : ℝ) :
+   692 | theorem pressureClock_hasDerivAt (c : Parameters) (y : ℝ) :
+   696 | theorem entrancePressure_hasDerivAt_eta (v : TailData) (y η : ℝ) :
+   703 | theorem entrancePressure_hasDerivAt_y (v : TailData) (y η : ℝ) :
+   711 | theorem pressureGradient_hasDerivAt_y (v : TailData) (y η : ℝ) :
+   739 | theorem averagedDropSquare_hasDerivAt (c : Parameters) (y : ℝ) :
+   744 | theorem averagedEnergy_hasDerivAt_y (c : Parameters) (y η : ℝ) :
+   752 | theorem averagedEnergy_hasDerivAt_eta (c : Parameters) (y η : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\OutgoingHistories.lean
+    41 | theorem dY_hasDerivAt {f : Field} (hf : ContDiff ℝ ∞ f) (p : Point) :
+    45 | theorem dEta_hasDerivAt {f : Field} (hf : ContDiff ℝ ∞ f) (p : Point) :
+    71 | theorem prefix_hasDerivAt {initial : ℝ → ℝ} {f : Field}
+    89 | theorem dEta_prefix_hasDerivAt {initial : ℝ → ℝ} {f : Field}
+   106 | theorem X_hasDerivAt (p : Point) : HasDerivAt (fun y => X (y, p.2)) (X p) p.1 :=
+   193 | theorem M_hasDerivAt (d : TailData) {Amp : ℝ → ℝ} (ha : ContDiff ℝ ∞ Amp) (p : Point) :
+   196 | theorem I_hasDerivAt (w : ResetWitness d K) (p : Point) :
+   199 | theorem J_hasDerivAt (w : ResetWitness d K) {Amp : ℝ → ℝ} (ha : ContDiff ℝ ∞ Amp) (p : Point) :
+   202 | theorem S_hasDerivAt (w : ResetWitness d K) {Amp : ℝ → ℝ} (ha : ContDiff ℝ ∞ Amp) (p : Point) :
+   205 | theorem Pi_hasDerivAt (w : ResetWitness d K) (p : Point) :
+   250 | theorem dEta_M_hasDerivAt (d : TailData) {Amp : ℝ → ℝ} (ha : ContDiff ℝ ∞ Amp) (p : Point) :
+   256 | theorem dEta_I_hasDerivAt (w : ResetWitness d K) (p : Point) :
+   262 | theorem dEta_J_hasDerivAt (w : ResetWitness d K) {Amp : ℝ → ℝ}
+   270 | theorem dEta_S_hasDerivAt (w : ResetWitness d K) {Amp : ℝ → ℝ}
+   278 | theorem dEta_Pi_hasDerivAt (w : ResetWitness d K) (p : Point) :
+
+>>> NavierStokesAndEuler\NavierStokes\OutgoingPulseBounds.lean
+   369 | theorem parameterPolynomial_hasDerivAt (eta : ℝ) :
+  1021 | theorem pulse_coefficients_hasDerivAt (c : Parameters) {amp : ℝ → ℝ}
+  1148 | theorem correctionJet_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ}
+  1176 | theorem normalized_mass_prefix_hasDerivAt (c : Parameters) (amp : ℝ → ℝ) (eta : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\OutgoingSchedule.lean
+    82 | theorem primitive_hasDerivAt {g : ℝ → ℝ} (hg : Continuous g) (y : ℝ) :
+   163 | theorem radialAmplitude_hasDerivAt (P dropLength lam y : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\OutgoingTail.lean
+   174 | theorem tailShape_hasDerivAt (d : TailData) (t : ℝ) :
+   360 | theorem linearLag_hasDerivAt {a b : ℝ → ℝ} (ha : Continuous a) (hb : Continuous b)
+   747 | theorem tailNumerator_hasDerivAt (d : TailData) (t : ℝ) :
+   760 | theorem tailLag_hasDerivAt (d : TailData) (t : ℝ) :
+   802 | theorem holdLag_hasDerivAt (d : TailData) (t : ℝ) :
+   879 | theorem flattened_hasDerivAt (d : TailData) (eta : ℝ) {y : ℝ}
+   895 | theorem flattened_log_hasDerivAt (d : TailData) (eta : ℝ) {y : ℝ}
+   926 | theorem carrier_hasDerivAt (d : TailData) {y : ℝ} (hy : d.releaseStart ≤ y) :
+   947 | theorem finalAngular_hasDerivAt_on_release (d : TailData) (eta : ℝ) {y : ℝ}
+   967 | theorem finalAngular_log_hasDerivAt_on_release (d : TailData) (eta : ℝ) {y : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ParametricHeatTail.lean
+    63 | theorem integral_chain_hasDerivAt (n : ℕ) {ν : ℝ} (hν : 0 < ν) :
+   625 | theorem diffusion_hasDerivAt (eta : ℝ) : HasDerivAt diffusion (-2 * eta) eta := by
+
+>>> NavierStokesAndEuler\NavierStokes\ParametricModulation.lean
+    76 | theorem normalizedPrimitiveFamily_hasDerivAt
+   271 | theorem extendedPrimitive_hasDerivAt
+
+>>> NavierStokesAndEuler\NavierStokes\ParametricODE.lean
+   128 | def homogeneousSystem (A : Coefficient a b E) : TangentODE.IntervalSystem E := {
+   283 | theorem solutionExtension_hasDerivAt (A : Coefficient a b E) (x₀ : E)
+
+>>> NavierStokesAndEuler\NavierStokes\ParametricRephase.lean
+    61 | theorem familyPhase_partial_hasDerivAt (d : E → CircleDensity) (p : E) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ParametricTorusInverse.lean
+    25 | def Periodic (f : Source) : Prop := ∀ p, SmoothFourierData.UnitPeriodic (slice f p)
+   116 | theorem parameter_slice_hasDerivAt {f : Source} (hf : ContDiff ℝ ∞ f)
+   142 | theorem kernel_eq_mode (k : Frequency) (Y : Plane) :
+   147 | theorem mode_smooth (k : Frequency) : ContDiff ℝ ∞ (mode k) :=
+   150 | theorem kernel_smooth (k : Frequency) : ContDiff ℝ ∞ (SmoothFourierData.kernel k) := by
+   154 | theorem integral_hasDerivAt {g g' : ℝ × ℝ → ℂ} (hg : ContDiff ℝ ∞ g)
+   185 | theorem coefficient_hasDerivAt {f : Source} (hf : ContDiff ℝ ∞ f)
+
+>>> NavierStokesAndEuler\NavierStokes\ParticularCopyBounds.lean
+   607 | theorem coefficient_jets_deck (d : PrimaryODE.FrameData (P × ℝ)) (g : Geometry)
+   632 | theorem synthesis_jets_deck (d : PrimaryODE.FrameData (P × ℝ)) (g : Geometry)
+   645 | theorem forcing_jets_deck (d : PrimaryODE.FrameData (P × ℝ))
+
+>>> NavierStokesAndEuler\NavierStokes\ParticularWaveAssembly.lean
+   106 | theorem modeBlock_band {D : Type} (j : ℤ) (k : ℕ → ℝ) (Φ : ℕ → D → ℝ)
+   111 | theorem modeBlock_real {D : Type} (j : ℤ) (k : ℕ → ℝ) (Φ : ℕ → D → ℝ)
+   116 | theorem modeBlock_zero {D : Type} {j : ℤ} (hj : j ≠ 0)
+   146 | theorem modeBlock_classes {D : Type} [NormedAddCommGroup D] [NormedSpace ℝ D]
+   350 | theorem fullModeBlock_represents {D : Type} [NormedAddCommGroup D] [NormedSpace ℝ D]
+   379 | theorem fullModeBlock_classes {D : Type} [NormedAddCommGroup D] [NormedSpace ℝ D]
+  1048 | theorem vectorMode_germ {a b : E → ComplexVector} {x : E} (h : a =ᶠ[𝓝 x] b)
+  1055 | theorem mode_germ {p q : E → ℂ} {x : E} (h : p =ᶠ[𝓝 x] q)
+  1206 | theorem modeBlock_value {D : Type} (j : ℤ) (k : ℕ → ℝ) (Φ : ℕ → D → ℝ)
+  1214 | theorem modeBlock_pressure_value {D : Type} (j : ℤ) (k : ℕ → ℝ) (Φ : ℕ → D → ℝ)
+  1339 | theorem nativeModeBlock_classes {s : StripData ((P × ℝ) × Plane)}
+  1347 | theorem nativeModeBlock_represents (j : ℤ) (b : HarmonicBlock (P × Plane))
+  1948 | theorem wave_smooth (j : ℤ) (hj : j ∈ modes N) (n : ℕ) (i : Fin 3) :
+  1954 | theorem pressure_smooth (j : ℤ) (hj : j ∈ modes N) (n : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ParticularWaveBounds.lean
+   617 | theorem path_hasDerivAt (g : Geometry) (k : Frequency) (Y : Plane) (s : ℝ) :
+   977 | theorem forcing_eq_columns (d : FrameData Q) (f : Q × ℝ → PrimaryODE.Space) (z : Q × ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\PartitionedCovariance.lean
+   538 | theorem wave_continuous_theta (a : ℝ) (n : ℕ) (f : Plane → ℝ) (mode : ℤ)
+   542 | theorem angularMean_wave_product (a : ℝ) (n : ℕ) (f g : Plane → ℝ) (mode : ℤ)
+
+>>> NavierStokesAndEuler\NavierStokes\PeriodicIntegration.lean
+   274 | theorem hasDerivAt_cubeIntegral_of_hasDerivAt
+   305 | theorem hasDerivAt_cubeIntegral_of_contDiffOn (hI : IsOpen I)
+
+>>> NavierStokesAndEuler\NavierStokes\PeriodicPhaseAssembly.lean
+   370 | theorem fullMode_periodic (g : Geometry) (χ : Plane → ℝ) (A B : P → ℝ)
+   786 | theorem fullMode_germ {Φ Ψ : P → ℝ} {x : P} (hΦ : Φ =ᶠ[𝓝 x] Ψ)
+   798 | theorem fullMode_jets_of_phase_germ {Φ Ψ : P → ℝ} {x : P} (hΦ : Φ =ᶠ[𝓝 x] Ψ)
+
+>>> NavierStokesAndEuler\NavierStokes\PeriodicSobolev.lean
+    44 | theorem hasDerivAt_replaceCoord (i : Fin 3) (x : Space) (s : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\PeriodicUniqueness.lean
+   154 | theorem gronwall_zero {a b K : ℝ} {E E' : ℝ → ℝ} (hab : a ≤ b)
+   590 | theorem energy_hasDerivAt {a b t : ℝ} {u v : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\PhaseCalculus.lean
+   250 | theorem hasDerivAt_phaseNormal_slot (ε p pz x0 θ v : ℝ) (F G : Slow → ℝ) (s : Slow)
+
+>>> NavierStokesAndEuler\NavierStokes\PhaseEstimates.lean
+   554 | theorem tail_norm_le (n : Space) : ‖MovingFrameODE.tail n‖ ≤ ‖n‖ := by
+   648 | theorem quarterTurn_norm (w : Plane) : ‖MovingFrameODE.quarterTurn w‖ = ‖w‖ := by
+   674 | theorem hasDerivAt_normalScale {n : ℝ → Space} {n' : Space} {v : ℝ}
+   683 | theorem hasDerivAt_radialSlope {n : ℝ → Space} {n' : Space} {v : ℝ}
+   698 | theorem hasDerivAt_normalDirection {n : ℝ → Space} {n' : Space} {v : ℝ}
+   711 | theorem hasDerivAt_actual_frame {n : ℝ → Space} {n' : Space} {v : ℝ}
+   730 | theorem scaleDerivative_bound {n n' : Space} (hne : MovingFrameODE.tail n ≠ 0) :
+
+>>> NavierStokesAndEuler\NavierStokes\PhaseJetBounds.lean
+   375 | def regularNormals : Set Space := {n | MovingFrameODE.tail n ≠ 0}
+   610 | structure FrameJets (D : Domain ι (Q × ℝ)) (d : ι → PrimaryODE.FrameData Q) : Prop where
+   628 | theorem FrameJets.smoothOn {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d) (i : ι) :
+   638 | theorem FrameJets.errorA {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d) :
+   644 | theorem FrameJets.errorB {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d) :
+   653 | theorem FrameJets.errorC {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d) :
+   662 | theorem FrameJets.modal_errors {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d) :
+   683 | theorem FrameJets.coefficient {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d) (j : ℤ) :
+   702 | theorem FrameJets.forcing {d : ι → PrimaryODE.FrameData Q} (h : FrameJets D d)
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalGraphBounds.lean
+    70 | theorem norm_radialProjection_le : ‖radialProjection‖ ≤ 1 := by
+   648 | theorem hasDerivAt_character (c t : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalParticularWave.lean
+   810 | structure ReferenceODE (D : AssemblyData Parameter) (j : ℤ) (U : Set Parameter) : Prop where
+  1004 | theorem mode_fullTurn {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
+  1066 | theorem bandPressureMode_eq_physical (D : AssemblyData Parameter) (h : ℝ) {Q Qr : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalResidualJetBounds.lean
+    83 | theorem mode_jet_bound_local {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
+   536 | theorem mode_zero_germ {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
+   543 | theorem mode_contDiffOn {D : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
+   555 | theorem NativeBounds.mode {D : Type} {ι : Type*} [NormedAddCommGroup D] [NormedSpace ℝ D]
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalSignedWave.lean
+  1312 | theorem pressureMode_physical (request referenceRequest : ℕ → Cylinder → Vec2)
+  1369 | theorem pressureMode_eq_exact (request : ℕ → Cylinder → Vec2) (j : Fin 2) (n : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\PositiveAxisExistence.lean
+    65 | theorem solution_hasDerivAt {r : ℝ} (hr : r ∈ radialDomain R)
+
+>>> NavierStokesAndEuler\NavierStokes\PositiveAxisSystem.lean
+   442 | theorem hasDerivAt_squareProfile {f : InnerProfile} {r eta : ℝ}
+   451 | theorem hasDerivAt_parameterProfile {f : InnerProfile} {X eta : ℝ}
+   458 | theorem hasDerivAt_squareProfile_radial {f : InnerProfile} {r eta : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\PositiveOrderMoments.lean
+   465 | theorem primitive_hasDerivAt {F : JointProfile} (hF : ContDiff ℝ ∞ F) (w : ℝ × ℝ) :
+   497 | theorem pressureHistory_hasDerivAt {n : ℕ} {e : JointHistory} {omega : JointProfile}
+   557 | theorem fluxHistory_hasDerivAt (h lam : ℝ) {u : JointProfile} (hu : ContDiff ℝ ∞ u)
+   662 | theorem pressureHistory_hasDerivAt_on {S : Set ℝ} (hS : IsOpen S)
+   717 | theorem fluxHistory_hasDerivAt_on (h lam : ℝ) {S : Set ℝ} (hS : IsOpen S)
+
+>>> NavierStokesAndEuler\NavierStokes\PositiveRepresentatives.lean
+   113 | theorem forwardScalar_hasDerivAt {a z q : ℝ} (hq : q ≠ 0) :
+
+>>> NavierStokesAndEuler\NavierStokes\PowerMomentMatrix.lean
+    32 | theorem expSum_hasDerivAt {n : ℕ} (a c : Fin n → ℝ) (t : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\PressureDatum.lean
+   122 | theorem hasDerivAt_complexKernel (a : ℝ) {z : ℂ} (hz : z ∈ strip) :
+   184 | theorem hasDerivAt_complexPressure {g a : ℝ → ℝ} {A : ℝ}
+   302 | theorem hasDerivAt_pressure {g a : ℝ → ℝ} {A : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\PressureStream.lean
+   697 | theorem meanPressure_bar_hasDerivAt {d a b M : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryCopyBridge.lean
+    42 | theorem reindex_kinematics {P Q : Type} (d : PrimaryODE.FrameData P) (φ : Q → P)
+    70 | theorem ambient_zero {P : Type} (d : PrimaryODE.FrameData P) (z : P × ℝ) :
+    99 | structure FrameMatchesAt {P : Type} (d : PrimaryODE.FrameData (P × ℝ))
+   107 | theorem frameTangentData_matches {P : Type} (d : PrimaryODE.FrameData (P × ℝ))
+   125 | theorem anchoredSolve_hasDerivAt_along
+   210 | theorem reconstructedPath_hasDerivAt (hab : a ≤ b) {Ω : Set (P × Plane)}
+   509 | theorem seededReconstructedPath_hasDerivAt (hab : a ≤ b) (x₀ : P × Plane → State)
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryCovarianceBounds.lean
+    32 | theorem compact_model_margins {X : Type*} [TopologicalSpace X] {K : Set X}
+   610 | structure CoefficientControl (d : PrimaryODE.FrameData Q) (lam u L S C D : ℝ) (p : Q) : Prop where
+   724 | theorem scalar_cone_model {X : Type*} [TopologicalSpace X] {K : Set X}
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryFieldAssembly.lean
+   131 | theorem real_vectorMode {X : Type*} (κ : ℝ) (Φ : X → ℝ) (a : X → Vector)
+   324 | theorem mode_identification {X : Type*} (κ : ℝ) (Φ : X → ℝ)
+   681 | theorem cutoffModeField_eq_source {N : ℕ}
+   702 | theorem cutoffModeField_physical_covariance (sys : SlotSystem D h vr vt)
+  1037 | theorem scaledCutoffModeField_eq_source {N : ℕ}
+  1062 | theorem scaledCutoffModeField_physical_covariance (sys : SlotSystem D h vr vt)
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryGeometryAssembly.lean
+   544 | theorem angularMode_ne_zero (c : Fin 2) (L : Index W a.N) :
+   655 | theorem restrict_angularMode {upper : ℝ} {B : ℕ} {r0 : ℝ} {N0 : ℕ}
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryODE.lean
+   166 | theorem extendedFamily_hasDerivAt (hab : a ≤ b) {U : Set Q}
+   194 | theorem solution_hasDerivAt (hab : a ≤ b) (d : FrameData Q) (j : ℤ)
+   211 | theorem ambientSolution_hasDerivAt (hab : a ≤ b) (d : FrameData Q) (j : ℤ)
+   418 | theorem primary_hasDerivAt (hab : a ≤ b) (d : FrameData Q) (P : Q × ℝ → ℝ)
+   652 | theorem FrameData.Kinematics.normal_hasDerivAt {d : FrameData Q} {p : Q} {I : Set ℝ}
+   736 | theorem hasDerivAt_referenceProfile (c₀ u ell v : ℝ) :
+  1164 | theorem localFrame_eq {n : Space} (hn : MovingFrameODE.tail n ≠ 0) :
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryPulseBounds.lean
+   564 | theorem referenceP_hasDerivAt (lam u L t : ℝ) :
+   639 | theorem fundamental_eq_primary {d : PrimaryODE.FrameData Q} {lam u L : ℝ} (hL : 0 < L)
+   708 | theorem ambient_eq_synthesis (d : PrimaryODE.FrameData Q) (z : Q × ℝ) (w : State) :
+  1957 | theorem normalizedPulse_hasDerivAt
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryResidualClass.lean
+   352 | theorem linearResidual_realProjection {X : Type} [NormedAddCommGroup X] [NormedSpace ℝ X]
+   622 | theorem primary_modeSolenoidal :
+   634 | theorem primary_zeroMode : HarmonicWaveInteraction.ZeroMode (primaryBlock s c a ψ kp) :=
+   703 | theorem initial_residual_class_of_zero_mode (u : CorrectionState.State D)
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryTargetBounds.lean
+    50 | theorem modelMatrix_column (c u : ℝ) (K : Plane) (i j : Fin 2) :
+    85 | theorem modelMatrix_strictCone {c u eta : ℝ} {K T : Plane}
+   111 | theorem modelNormal_continuous : Continuous (fun p : ModelPoint => modelNormal p.2.1 p.2.2) :=
+   114 | theorem modelTransverse_continuous : Continuous (fun p : ModelPoint => modelTransverse p.2.1 p.2.2) :=
+   117 | theorem modelSet_compact (M u eta : ℝ) : IsCompact (modelSet M u eta) := by
+   133 | theorem modelMatrix_continuous (u : ℝ) (i j : Fin 2) :
+   138 | theorem compact_model_data {M u eta : ℝ} (hM : 1 ≤ M) (hu : 0 < u) (heta : 0 < eta) :
+   152 | theorem modelVector_column (c u : ℝ) (K : Plane) (j i : Fin 2) :
+   160 | theorem modelVector_lipschitz (c s t : ℝ) (K : Plane) (hK : ‖K‖ = 1) :
+   199 | theorem tangent_ratio_error {n : MovingFrameODE.Space} {K : Plane} {B s delta r h : ℝ}
+   229 | theorem pulseRatio_eq (d : PrimaryODE.FrameData Slow) (lam u : ℝ) {L : ℝ} (hL : 0 < L)
+   595 | theorem prepared_model_mem (L : Index W a.N) {p : Slow}
+
+>>> NavierStokesAndEuler\NavierStokes\ProfileHistories.lean
+    53 | theorem radialPartial_hasDerivAt (D : RadialDomain) {F : Field}
+    60 | theorem parameterPartial_hasDerivAt (D : RadialDomain) {F : Field}
+   219 | theorem primitive_hasDerivAt (D : RadialDomain) {F : Field}
+   282 | theorem parameterPartial_primitive_hasDerivAt (D : RadialDomain) {F : Field}
+   378 | theorem XW_hasDerivAt (h : ℝ) {p : Point} (hp : p ∈ D.carrier) :
+   430 | theorem Eη_hasDerivAt {p : Point} (hp : p ∈ D.carrier) :
+   434 | theorem pressure_hasDerivAt {p : Point} (hp : p ∈ D.carrier) :
+   452 | theorem parameterPartial_pressure_hasDerivAt {p : Point} (hp : p ∈ D.carrier) :
+   619 | theorem angularLag_hasDerivAt (h : ℝ) {p : Point} (hp : p ∈ D.carrier)
+   631 | theorem axialLag_hasDerivAt (h : ℝ) {p : Point} (hp : p ∈ D.carrier) (hX : p.1 ≠ 0) :
+
+>>> NavierStokesAndEuler\NavierStokes\ProfileSpectralCone.lean
+   102 | theorem spectral_cones_of_trueCone {F τ p₁ p₂ a c : ℝ} (hF : 0 < F) (hτ : 0 < τ)
+   227 | theorem profile_spectral_cones {D : RadialDomain} (P : Profiles D) (h : ℝ) {p : Point}
+
+>>> NavierStokesAndEuler\NavierStokes\PulseAmplitude.lean
+    77 | theorem weightedSquarePrimitive_hasDerivAt (a z : ℝ) :
+   336 | theorem coreEnergyWeight_hasDerivAt (c : Parameters) (y : ℝ) :
+   950 | theorem etaPolynomial_hasDerivAt (eta : ℝ) :
+  1216 | theorem linearTerm_hasDerivAt (c : Parameters) (eta : ℝ) :
+  1220 | theorem constantTerm_hasDerivAt (d : OutgoingTail.TailData) (eta : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\PulseCone.lean
+   278 | theorem ode_lower_barrier {r s L : ℝ} (hr : 0 < r) (hL : 0 ≤ L)
+   458 | theorem Qs_pulse_hasDerivAt (w : ResetWitness d K) {amp : ℝ → ℝ}
+   515 | theorem ode_equilibrium_error {r s δ L : ℝ} (hr : 0 < r) (hδ : 0 ≤ δ) (hL : 0 ≤ L)
+
+>>> NavierStokesAndEuler\NavierStokes\PulseCovariance.lean
+   480 | theorem radiusProfile_lipschitz (s t : ℝ) :
+   498 | theorem modelDirection_lipschitz (c₀ s t : ℝ) (i : Fin 2) :
+   521 | theorem hasDerivAt_affineSlope (s₀ slope r v : ℝ) :
+   537 | theorem modelDirection_affine_drift (c₀ s₀ slope r v : ℝ) (i : Fin 2) :
+   652 | theorem signedModel_eq_covariance (c₀ u : ℝ) :
+   659 | theorem signedModel_strictCone {c₀ u m t : ℝ} (hc₀ : c₀ < 0) (hu : 0 < u)
+   666 | theorem signedModel_continuousOn {X : Type*} [TopologicalSpace X] {K : Set X}
+
+>>> NavierStokesAndEuler\NavierStokes\PulseEnergyHistory.lean
+   118 | theorem prefixEnergy_hasDerivAt (c : Parameters) (eta : ℝ) :
+   402 | theorem pulseRatio_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ} {eta amp' : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\PulseLag.lean
+    35 | theorem kernel_hasDerivAt (β y t : ℝ) :
+   154 | theorem lag_hasDerivAt (β m₀ : ℝ) {f : ℝ → ℝ} (hf : Continuous f) (y : ℝ) :
+   418 | theorem normalizedLag_ode (c : Parameters) (amp : ℝ → ℝ) (eta : ℝ)
+   459 | theorem affineLag_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ} {eta amp' : ℝ}
+   470 | theorem normalizedLag_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ} {eta amp' : ℝ}
+   491 | theorem affineError_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ} {eta amp' : ℝ}
+   518 | theorem pulseError_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ} {eta amp' : ℝ}
+   579 | theorem fullError_eta_hasDerivAt (c : Parameters) {amp : ℝ → ℝ} {eta amp' : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\CompactEnergy.lean
+   302 | theorem energy_hasDerivAt {a b t : ℝ} {u : VelocityField} {K : Set Space}
+   323 | theorem hasDerivAt_energy_balance {a b t : ℝ} {u f : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\CompactTimeIntegral.lean
+    71 | theorem hasDerivAt_integral {F G : ℝ × Space → E} {a b t : ℝ} {K : Set Space}
+   113 | theorem hasDerivAt_time_of_contDiffOn {F : ℝ × Space → E} {a b t : ℝ}
+   158 | theorem hasDerivAt_integral_of_contDiffOn {F : ℝ × Space → E}
+   174 | theorem hasDerivAt_integral_of_contDiffOn_of_hasDerivAt
+
+>>> NavierStokesAndEuler\NavierStokes\R3\ComparisonFourierSetup.lean
+    27 | def fourierHNormSq (s : ℕ) (ψ : ComplexTest) : ℝ :=
+
+>>> NavierStokesAndEuler\NavierStokes\R3\ConservativeDifference.lean
+   365 | theorem component_test_hasDerivAt {a b t : ℝ} {w : VelocityField} {ψ : Space → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\ForceL2Norm.lean
+    62 | theorem cumulativeForceNorm_hasDerivAt {f : VelocityField} (hf : Continuous f)
+
+>>> NavierStokesAndEuler\NavierStokes\R3\FourierConvolution.lean
+    68 | theorem integrable_fourierIntegralInv_convolution {A ψ : Space → ℂ}
+    76 | theorem fourierIntegralInv_mul_fourier {A ψ : Space → ℂ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\FourierSobolevWeights.lean
+    96 | theorem integrable_fourierHNormSq_four (ψ : ComplexTest) :
+   103 | theorem fourierHNormSq_three_integrand_le_four (ψ : ComplexTest) (ξ : Space) :
+   109 | theorem integrable_fourierHNormSq_three (ψ : ComplexTest) :
+   138 | theorem fourierHNormSq_three_le_norm_B_sq (ψ : ComplexTest) :
+   144 | theorem sqrt_fourierHNormSq_three_le_norm_B (ψ : ComplexTest) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3\FourierTestDerivatives.lean
+    42 | theorem fourier_partialCLM_apply (i : Fin 3) (ψ : ComplexTest) (ξ : Space) :
+    60 | theorem fourier_laplacianCLM_apply (ψ : ComplexTest) (ξ : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3\H3CandidateStrong.lean
+    49 | theorem hasDerivAt_velocityLp_of_compact {a b t : ℝ} {u : VelocityField} {K : Set Space}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\H3DivCurlFourier.lean
+   135 | theorem fourier_coordinate_derivative (i : Fin 3) (f : ComplexL2) :
+   141 | theorem fourier_constant_ne_zero : 2 * (Real.pi : ℂ) * Complex.I ≠ 0 := by
+   145 | theorem fourier_divergence (W : Fin 3 → ComplexL2)
+   158 | theorem fourier_curl (G : Fin 3 → ComplexL2)
+   192 | theorem fourier_inner_ae_zero (W G : Fin 3 → ComplexL2)
+
+>>> NavierStokesAndEuler\NavierStokes\R3\H3Energy.lean
+    29 | theorem hasDerivAt_integral_norm_sq {u : ℝ → Space → Space} {du : Space → Space}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\HarmonicTestFunctionals.lean
+    29 | theorem exists_inner_representation_of_fourierHNormSq_bound
+    42 | theorem continuous_of_fourierHNormSq_bound
+
+>>> NavierStokesAndEuler\NavierStokes\R3\HeatKernelCancellation.lean
+    54 | theorem cutoffSquareDifference_abs_le_lipschitz {φ : Space → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\HeatKernelFourier.lean
+    24 | theorem fourierIntegral_gaussian_real {a : ℝ} (ha : 0 < a) (z : Space) :
+    43 | theorem fourierIntegralInv_heatGaussian {s : ℝ} (hs : 0 < s) (z : Space) :
+   202 | theorem fourierIntegralInv_heatSecondSymbol {s : ℝ} (hs : 0 < s)
+
+>>> NavierStokesAndEuler\NavierStokes\R3\L2TimeDerivative.lean
+    31 | theorem hasDerivAt_L2_of_compact_support
+
+>>> NavierStokesAndEuler\NavierStokes\R3\LocalizedDifferenceEnergy.lean
+    74 | theorem weightedEnergy_hasDerivAt {a b t : ℝ} {χ : Space → ℝ} {w : VelocityField}
+   191 | theorem hasDerivAt_difference_energy_balance {a b t : ℝ} {χ : Space → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\PressureFlux.lean
+    58 | theorem cutoff_lipschitz {R : ℝ} (hR : 0 < R) (x y : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3\PressureTestBounds.lean
+    30 | def fourierMomentConstant : ℝ :=
+    33 | theorem fourierMomentConstant_nonneg : 0 ≤ fourierMomentConstant :=
+    81 | theorem fourierHNormSq_nonneg (s : ℕ) (ψ : ComplexTest) :
+    86 | theorem sqrt_l2Sq_le_of_fourier_bound (ψ φ : ComplexTest) {C : ℝ} (hC : 0 ≤ C)
+   118 | theorem norm_fourier_partialCLM (i : Fin 3) (ψ : ComplexTest) (ξ : Space) :
+   126 | theorem norm_fourier_partialCLM_le (i : Fin 3) (ψ : ComplexTest) (ξ : Space) :
+   133 | theorem norm_test_le_integral_fourier (ψ : ComplexTest) (x : Space) :
+   140 | theorem integral_norm_fourier_partialCLM_le_of_integrable (i : Fin 3) (ψ : ComplexTest)
+   213 | theorem fourier_first_moment_le (ψ : ComplexTest) :
+   219 | theorem integral_norm_fourier_partialCLM_le (i : Fin 3) (ψ : ComplexTest) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3\RieszPairing.lean
+    43 | theorem integral_fourierInv_mul {f g : Space → ℂ}
+    60 | theorem fourierInv_conj_apply (f : Space → ℂ) (ξ : Space) :
+    67 | theorem rieszTest_pairing_fourier (i j : Fin 3) (ψ φ : ComplexTest) :
+    73 | theorem rieszTest_pairing_fourier_conj (i j : Fin 3) (ψ φ : ComplexTest) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3\RieszTestOperators.lean
+    34 | theorem fourier_pderivTest (ψ : ComplexTest) (d ξ : Space) :
+    48 | theorem fourier_partialTest (ψ : ComplexTest) (k : Fin 3) (ξ : Space) :
+    58 | theorem fderiv_fourierInv_apply {f : Space → ℂ} (hf : Integrable f)
+
+>>> NavierStokesAndEuler\NavierStokes\R3\ScalarEnergyBound.lean
+    22 | theorem forced_gronwall_weighted {T C : ℝ} {E E' : ℝ → ℝ}
+    49 | theorem forced_gronwall {T C : ℝ} {E E' : ℝ → ℝ}
+    66 | theorem forced_gronwall_uniform {T C : ℝ} {E E' : ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3\SchwartzParseval.lean
+    22 | theorem integral_fourier_mul {f g : Space → ℂ}
+    32 | theorem fourier_conj_apply (f : Space → ℂ) (ξ : Space) :
+    40 | theorem integral_fourier_mul_conj (f g : ComplexTest) :
+    55 | theorem integral_conj_fourier_mul (f g : ComplexTest) :
+    66 | theorem integrable_norm_sq_fourier (f : ComplexTest) :
+    71 | theorem integral_norm_sq_fourier (f : ComplexTest) :
+    78 | theorem integral_norm_sq_fourierInv (f : ComplexTest) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3\ViscousEnergyBalance.lean
+    56 | theorem hasDerivAt_energy_balance_viscosity {ν a b t : ℝ} {u f : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\R3CompactCandidate.lean
+   112 | theorem local_model_smooth {V : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V]
+   125 | theorem local_model_divergence {u U : VelocityField}
+   139 | theorem local_model_equation {u U : VelocityField} {p P : PressureField} {f : VelocityField}
+   162 | theorem local_model_unbounded {u U : VelocityField}
+   179 | theorem of_periodic_local_model {u U : VelocityField} {p P : PressureField} {f : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\R3CompactParametricIntegral.lean
+    64 | theorem integral_hasDerivAt (hI : IsOpen I) (hK : IsCompact K)
+    91 | theorem integral_hasDerivAt_of_contDiffOn (hI : IsOpen I) (hK : IsCompact K)
+
+>>> NavierStokesAndEuler\NavierStokes\R3GaussianPressure.lean
+   150 | theorem fourier_directional_derivative {f : Space → ℂ} (v ξ : Space)
+   173 | theorem fourier_firstGaussian {a : ℝ} (ha : 0 < a) (i : Fin 3) (ξ : Space) :
+   183 | theorem fourier_secondGaussian {a : ℝ} (ha : 0 < a) (i j : Fin 3) (ξ : Space) :
+   200 | theorem fourier_gaussian {a : ℝ} (ha : 0 < a) (ξ : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3LocalEnergyEvolution.lean
+    28 | theorem energy_hasDerivAt {I : Set ℝ} {χ : Space → ℝ} {w : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\R3LocalizedEnergyLimit.lean
+    26 | theorem gronwall_error {T K ε : ℝ} {E E' : ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\R3PressureFourier.lean
+    59 | theorem fourier_L1 (f : Lp ℂ 1 (volume : Measure Space)) :
+   140 | theorem inverse_fourier_memSobolev (F : Lp ℂ ⊤ (volume : Measure Space)) :
+   200 | theorem fourier_second_derivative (i j : Fin 3) (f : 𝓢'(Space, ℂ)) :
+   213 | theorem fourier_laplacian (f : 𝓢'(Space, ℂ)) :
+   284 | theorem norm_classical_fourier_le (f : Lp ℂ 1 (volume : Measure Space)) (x : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3RieszApproximation.lean
+    19 | theorem classical_fourier_continuous {g : Space → ℂ} (hg : Integrable g) : Continuous (𝓕 g) :=
+    33 | theorem regularized_fourier (n : ℕ) (i j : Fin 3) {g : Space → ℂ} (hg : Integrable g) (ξ : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3RieszKernel.lean
+   144 | theorem fourier_density {a : ℝ} (ha : 0 < a) (i j : Fin 3) (ξ : Space) :
+   305 | theorem fourier_intervalKernel_integral {lo hi : ℝ} (hlo : 0 < lo) (i j : Fin 3) (ξ : Space) :
+   339 | theorem fourier_intervalKernel {lo hi : ℝ} (hlo : 0 < lo) (hle : lo ≤ hi)
+   383 | theorem norm_fourier_intervalKernel_le {lo hi : ℝ} (hlo : 0 < lo) (hle : lo ≤ hi)
+   400 | theorem norm_fourier_truncatedKernel_le (n : ℕ) (i j : Fin 3) (ξ : Space) :
+   425 | theorem fourier_truncatedKernel_tendsto (i j : Fin 3) (ξ : Space) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3SpaceTime.lean
+    89 | theorem fourier_second_derivative (i j : Fin 3) (f : 𝓢'(Domain, ℂ)) :
+   105 | theorem fourier_spatialLaplacian (f : 𝓢'(Domain, ℂ)) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3SpaceTimeApproximation.lean
+    83 | theorem norm_classical_fourier_le (g : Lp ℂ 1 (volume : Measure Domain)) (x : Domain) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3SpaceTimePressure.lean
+    46 | theorem fourier_L1 (f : Lp ℂ 1 (volume : Measure Domain)) :
+   110 | theorem inverse_fourier_memSobolev (F : Lp ℂ ⊤ (volume : Measure Domain)) :
+
+>>> NavierStokesAndEuler\NavierStokes\R3SpatialConvolution.lean
+    44 | theorem fourier_convolution_measure {μ : Measure Domain} [SFinite μ]
+   107 | theorem regularized_fourier (n : ℕ) (i j : Fin 3) {g : Domain → ℂ}
+
+>>> NavierStokesAndEuler\NavierStokes\RadialAlias.lean
+    50 | theorem shift_hasDerivAt (M : ℝ) (v Y : E) (u : ℝ) :
+    61 | theorem shifted_hasDerivAt {g : ℝ × E → F} {M u : ℝ} {v Y : E}
+
+>>> NavierStokesAndEuler\NavierStokes\RadialHeatProfile.lean
+    77 | theorem kernel_hasDerivAt_z (a : ℝ) (n : ℕ) {z v : ℝ} (hz : 0 ≤ z) (hv : 0 < v) :
+   148 | theorem moment_hasDerivAt {a z : ℝ} (ha : 1 < a) (n : ℕ) (hz : 0 < z) :
+   259 | theorem boundaryTerm_hasDerivAt (a : ℝ) {z v : ℝ} (hz : 0 ≤ z) (hv : 0 < v) :
+   320 | theorem moment_ode {a z : ℝ} (ha : 1 < a) (hz : 0 ≤ z) :
+   336 | theorem profileJet_ode {a z : ℝ} (ha : 1 < a) (hz : 0 ≤ z) :
+   348 | theorem profile_ode_within {a z : ℝ} (ha : 1 < a) (hz : 0 ≤ z) :
+   357 | theorem profile_ode {a z : ℝ} (ha : 1 < a) (hz : 0 < z) :
+   493 | theorem profile_hasDerivAt {a z : ℝ} (ha : 1 < a) (hz : 0 < z) :
+   497 | theorem profileJet_hasDerivAt {a z : ℝ} (ha : 1 < a) (n : ℕ) (hz : 0 < z) :
+   501 | theorem ratio_hasDerivAt {τ s : ℝ} (hs : 0 < s) :
+   506 | theorem spatialProfile_hasDerivAt_s {a τ s : ℝ} (ha : 1 < a) (hτ : 0 < τ) (hs : 0 < s) :
+   517 | theorem spatialFirst_hasDerivAt_s {a τ s : ℝ} (ha : 1 < a) (hτ : 0 < τ) (hs : 0 < s) :
+   531 | theorem spatialProfile_hasDerivAt_time {a τ s : ℝ} (ha : 1 < a) (hτ : 0 < τ) (hs : 0 < s) :
+   585 | theorem radiusSquared_hasDerivAt (r : ℝ) :
+   590 | theorem radialProfile_hasDerivAt_radius {a τ r : ℝ} (ha : 1 < a) (hτ : 0 < τ) (hr : 0 < r) :
+
+>>> NavierStokesAndEuler\NavierStokes\RadialModulation.lean
+    66 | theorem phase_hasDerivAt_X
+    82 | theorem phase_hasDerivAt_eta
+    92 | theorem modulatedE_hasDerivAt_X
+   105 | theorem modulatedU_hasDerivAt_X
+   116 | theorem modulatedE_hasDerivAt_eta
+   126 | theorem modulatedU_hasDerivAt_eta
+   198 | theorem periodicPrimitive_hasDerivAt
+   225 | theorem zeroMeanPrimitive_hasDerivAt
+
+>>> NavierStokesAndEuler\NavierStokes\RadialPrimitive.lean
+    39 | theorem primitive_hasDerivAt {f : ℝ → ℝ} (hf : Continuous f) (a x : ℝ) :
+    43 | theorem cutoff_hasDerivAt {ρ : ℝ → ℝ} (hρ : Continuous ρ) (a x : ℝ) :
+    48 | theorem compactPrimitive_hasDerivAt {ρ f : ℝ → ℝ}
+   155 | theorem compactPrimitive_hasDerivAt_of_mass_zero {ρ f : ℝ → ℝ}
+   196 | theorem primitive_hasDerivAt_parameter {F F' : ℝ → ℝ → ℝ} {p₀ ε : ℝ}
+   213 | theorem compactPrimitive_hasDerivAt_parameter {F F' : ℝ → ℝ → ℝ} {p₀ ε : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\RadialPullback.lean
+   163 | theorem powerChart_hasDerivAt {a R : ℝ} (ha : 0 < a) (hR : a / 2 < R) (d : ℝ) :
+   180 | theorem liftChart_hasFDerivAt {φ : ℝ → ℝ} {c : ℝ} (z : ℝ × E) (hφ : HasDerivAt φ c z.1) :
+
+>>> NavierStokesAndEuler\NavierStokes\RadialSchedule.lean
+    41 | theorem log_shape_hasDerivAt (η : ℝ) :
+   230 | theorem lag_solution_hasDerivAt (a c q₀ y : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\RankStateBounds.lean
+    29 | theorem norm_slowProjection_le : ‖slowProjection‖ ≤ 1 := by
+
+>>> NavierStokesAndEuler\NavierStokes\ReferenceBounds.lean
+   431 | theorem qModel_continuous {h j σ : ℝ} {P0 : ℝ → ℝ}
+   447 | theorem qModel_at_chi_zero {h j σ : ℝ} {P0 : ℝ → ℝ}
+   460 | theorem qModel_uniform_lower {h j σ : ℝ} {P0 : ℝ → ℝ}
+   528 | theorem nModel_continuous (h j : ℝ) {P0 : ℝ → ℝ} (hP0 : ContDiff ℝ ∞ P0) (B : ℝ) :
+   545 | theorem nModel_zero (h j : ℝ) (P0 : ℝ → ℝ) (B : ℝ) (p : AxialSourceParameter B) :
+   551 | theorem nModel_uniform_error (h j : ℝ) {P0 : ℝ → ℝ} (hP0 : ContDiff ℝ ∞ P0)
+   606 | theorem sourceQ_model (h j σ : ℝ) {Λ φ Y θ r : ℝ} (hΛ : Λ ≠ 0)
+   623 | theorem sourceN_model (h j : ℝ) {Λ B : ℝ} (hΛ : Λ ≠ 0)
+
+>>> NavierStokesAndEuler\NavierStokes\ReferencePath.lean
+    91 | theorem continuation_hasDerivAt {T δ : ℝ} (hT : 0 < T) (hδ : 0 < δ) (hδT : 2 * δ < T)
+   611 | theorem logTime_hasDerivAt {X : ℝ} (hX : 0 < X) : HasDerivAt N.logTime (1 / X) X := by
+   618 | theorem log_refF_hasDerivAt {δ : ℝ} (hδ : 0 < δ) (hδT : 2 * δ < rampLimit)
+   631 | theorem refU_hasDerivAt {δ : ℝ} (hδ : 0 < δ) (hδT : 2 * δ < rampLimit)
+
+>>> NavierStokesAndEuler\NavierStokes\RegularSingularIntegral.lean
+    12 | theorem integratingFactor_hasDerivAt (c : ℕ) {W g : ℝ → E} {r : ℝ}
+    27 | theorem eq_regularPrimitive_of_hasDerivAt [CompleteSpace E] (c : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\ReleaseMoments.lean
+    74 | theorem history_hasDerivAt (eta y : ℝ) :
+    98 | theorem history_hasDerivAt_release (eta : ℝ) {y : ℝ} (hy : d.releaseStart ≤ y) :
+   132 | theorem releaseWeight_hasDerivAt (d : TailData) {y : ℝ} (hy : d.releaseStart ≤ y) :
+   145 | theorem momentCandidate_hasDerivAt (d : TailData) (q : ℝ → ℝ) {y : ℝ}
+   192 | theorem releaseLag_hasDerivAt (d : TailData) (t : ℝ) :
+   198 | theorem shifted_releaseLag_hasDerivAt (d : TailData) {y : ℝ} (hy : y ≤ tailStart d) :
+   296 | theorem normalizedLag_hasDerivAt (eta : ℝ) {y : ℝ} (hy : d.releaseStart ≤ y) :
+
+>>> NavierStokesAndEuler\NavierStokes\RenormalizedHeatMoment.lean
+   515 | theorem squareHalf_derivative (r : ℝ) : HasDerivAt (fun r : ℝ => r ^ 2 / 2) r r := by
+
+>>> NavierStokesAndEuler\NavierStokes\RepairConeBounds.lean
+   203 | theorem radialJet_hasDerivAt {f : Raw → ℝ} (hf : ContDiff ℝ ∞ f)
+   210 | theorem parameterJet_hasDerivAt {f : Raw → ℝ} (hf : ContDiff ℝ ∞ f)
+   258 | theorem dataParameter_hasDerivAt {F : Profile} {A : NominalProfile.AxisStage F}
+   629 | theorem familyProjection_contDiffOn (F : Profile) : ContDiffOn ℝ ∞ (familyProjection F) (regular F) :=
+   671 | theorem familyProjection_zero (F : Profile) {p : Point} (hp : p.1 ≤ 0) :
+   690 | theorem zero_projection_lower (F : Profile) (hh : F.data.h ≤ 1 / 100)
+   742 | theorem model_estimate (F : Profile) :
+   755 | theorem model_margins (F : Profile) (hh : F.data.h ≤ 1 / 100) :
+  1144 | theorem physical_projection {F : Profile} {A : NominalProfile.AxisStage F}
+
+>>> NavierStokesAndEuler\NavierStokes\ResetEnergyBounds.lean
+    39 | theorem relative_coeff_hasDerivAt {c : ℝ → Coeff} {c' : Coeff} {eta : ℝ}
+   121 | theorem resetDensity_hasDerivAt (d : TailData) {c : ℝ → Coeff}
+   147 | theorem resetEnergy_hasDerivAt (d : TailData) {c : ℝ → Coeff}
+   338 | theorem normalizedResetEnergy_hasDerivAt (d : TailData) {c : ℝ → Coeff}
+
+>>> NavierStokesAndEuler\NavierStokes\ResidualPolarGraph.lean
+    48 | theorem rotated_projection_pos {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index) (n : ℕ)
+    59 | theorem radial_projection_radius_pos {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index) (n : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\ScaledActualParticularControl.lean
+   271 | theorem nativeFrame_transport (d : PrimaryODE.FrameData Slow) (χ : P →L[ℝ] Slow)
+   281 | theorem angle_transport_withSource (d : PrimaryODE.FrameData Slow) (χ : P →L[ℝ] Slow)
+
+>>> NavierStokesAndEuler\NavierStokes\SchedulePressure.lean
+   191 | theorem axisPressure_hasDerivAt (d : TailData) (η : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ShapedWaitBounds.lean
+   149 | theorem decay_hasDerivAt (r t : ℝ) : HasDerivAt (fun t => Real.exp (-r * t))
+   155 | theorem holdFormula_hasDerivAt (c : Parameters) (h η t : ℝ) :
+   582 | theorem linearLag_hasDerivAt_parameter {r : ℝ → ℝ} {b : ℝ × ℝ → ℝ}
+   607 | theorem shapeGradient_hasDerivAt (η : ℝ) :
+   629 | theorem angularSource_hasDerivAt_eta (c : Parameters) (h y η : ℝ) :
+   717 | theorem idealAngularLag_hasDerivAt (c : Parameters) (h η : ℝ) :
+   726 | theorem angularLag_hasDerivAt_eta (c : Parameters) (h η y : ℝ) :
+   753 | theorem equilibrium_hasDerivAt (c : Parameters) (h η : ℝ) :
+   780 | theorem holdCoefficient_hasDerivAt (c : Parameters) (h η : ℝ) :
+   855 | theorem initialAxial_hasDerivAt (v : TailData) (η : ℝ) :
+   997 | theorem axialLag_hold_hasDerivAt_eta (v : TailData) (η : ℝ) {t : ℝ} (ht : 0 ≤ t) :
+  1083 | theorem axialRatioDerivativeWaitConstant_pos {P : ℝ} (hP : 0 < P) (m : ℝ) :
+  1096 | theorem normalizedAxial_hasDerivAt (v : TailData) (η : ℝ) {t : ℝ} (ht : 0 ≤ t) :
+
+>>> NavierStokesAndEuler\NavierStokes\ShapeTransition.lean
+   155 | theorem logProfile_hasDerivAt (C T : ℝ) (li : ℝ → ℝ) (y eta : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\SharpCurrentModeJets.lean
+    18 | theorem lift_mode_bound {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    88 | theorem native_mode_bound {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E]
+   115 | theorem rotated_mode_bound {a b : ℝ} (ha : 0 < a) (Δ m : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpCurrentParticularBounds.lean
+    26 | theorem potential_mode_strict_bound (H : ActualParticularCycleData.Invariant σ x)
+   113 | theorem pressure_mode_strict_bound (H : ActualParticularCycleData.Invariant σ x)
+   203 | theorem current_potential_mode_bound (H : ActualParticularCycleData.Invariant σ x)
+   233 | theorem current_pressure_mode_bound (H : ActualParticularCycleData.Invariant σ x)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpParticularGluing.lean
+    44 | theorem localPotential_bound_of_modes (m : ℕ) {r : ℝ}
+    72 | theorem localPressure_bound_of_modes (m : ℕ) {r : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\SignedRequestContinuation.lean
+   543 | theorem actual_operators_local : LocalRankDefect.LocalOperators W.carrier (ActualCorrectionModels.context H v upper B index).operators :=
+   557 | theorem actual_base_agrees : TripleAgrees W.carrier (ActualCorrectionModels.context H v upper B index).base
+
+>>> NavierStokesAndEuler\NavierStokes\SignedStressPrimitive.lean
+    87 | theorem cutoff_hasDerivAt (P : Patch) (r : ℝ) : HasDerivAt (cutoff P) (density P r) r := by
+   319 | theorem primitive_hasDerivAt (P : Patch) (e : ℕ) {F : ℝ × E → ℝ}
+   338 | theorem weighted_sigma_hasDerivAt (P : Patch) (e : ℕ) {F : ℝ × E → ℝ}
+   804 | theorem physical_weighted_sigma_hasDerivAt (P : Patch) (e : ℕ) {q : E → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\SimilarityCoordinates.lean
+   311 | theorem coordinateQ_hasDerivAt_tau {a τ z : ℝ}
+   320 | theorem coordinateQ_hasDerivAt_z {a τ z : ℝ}
+   331 | theorem coordinateQ_hasDerivAt_time {a t z : ℝ}
+   409 | theorem coordinateQ_hasDerivAt_tau_L {a τ z : ℝ}
+   416 | theorem coordinateQ_hasDerivAt_time_L {a t z : ℝ}
+   423 | theorem coordinateEta_hasDerivAt_tau {a τ z : ℝ}
+   440 | theorem coordinateEta_hasDerivAt_z {a τ z : ℝ}
+   461 | theorem coordinateEta_hasDerivAt_time {a t z : ℝ}
+   473 | theorem coordinateEta_hasDerivAt_z_L {a τ z : ℝ}
+   482 | theorem coordinateQ_hasDerivAt_z_L {a τ z : ℝ}
+   507 | theorem coordinateX_hasDerivAt_time {a s t z : ℝ}
+   524 | theorem coordinateX_hasDerivAt_z {a s τ z : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\SimilarityProfile.lean
+    99 | theorem q_hasDerivAt_time {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   106 | theorem eta_hasDerivAt_time {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   114 | theorem X_hasDerivAt_time {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   123 | theorem q_hasDerivAt_z {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   132 | theorem eta_hasDerivAt_z {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   141 | theorem X_hasDerivAt_z {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   160 | theorem hasDerivAt_pullback_time {h b : ℝ} {f : InnerProfile}
+   180 | theorem hasDerivAt_pullback_z {h b : ℝ} {f : InnerProfile}
+   199 | theorem hasDerivAt_pullback_s {h b : ℝ} {f : InnerProfile}
+
+>>> NavierStokesAndEuler\NavierStokes\SlowBorelBase.lean
+   833 | theorem hasDerivAt_slowSum_X {a : ℕ → ℕ} (ha : StrictMono a) (h : ℝ)
+   851 | theorem hasDerivAt_physicalProfile_s {a : ℕ → ℕ} (ha : StrictMono a) {h : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\SlowDivergence.lean
+    77 | theorem radialFlux_hasDerivAt (Ω : RadialDomain) {U : Field}
+
+>>> NavierStokesAndEuler\NavierStokes\SlowFirstOrderEdge.lean
+   414 | theorem physicalChi_hasDerivAt_z (d : TailData) {p : PhysicalPoint} (ht : p.1 < 1) :
+   441 | theorem physicalTaper_hasDerivAt_z (d : TailData) (y0 : ℝ) {p : PhysicalPoint}
+
+>>> NavierStokesAndEuler\NavierStokes\SlowRecursion.lean
+   231 | theorem hasDerivAt_conjugate {f : ℂ → ℂ} {d z : ℂ}
+
+>>> NavierStokesAndEuler\NavierStokes\SlowStressSupport.lean
+    63 | theorem radial_hasDerivAt {S : Set ℝ} (hS : IsOpen S) {f : Field} (hf : Smooth S f)
+    68 | theorem parameter_hasDerivAt {S : Set ℝ} (hS : IsOpen S) {f : Field} (hf : Smooth S f)
+   122 | theorem moment_hasDerivAt {S : Set ℝ} (hS : IsOpen S) {f : Field} (hf : Smooth S f)
+   780 | theorem stress_weighted_hasDerivAt {S : Set ℝ} (hS : IsOpen S) {F : Field} (hF : Smooth S F)
+
+>>> NavierStokesAndEuler\NavierStokes\SmoothCovariance.lean
+   110 | theorem weights_signed_model {a b sm sp : ℝ} (m t : ℝ)
+   117 | theorem signed_model_strictCone {a b sm sp m t : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\SmoothFourierData.lean
+    50 | theorem unitCoeff_of_hasDerivAt {f f' : ℝ → ℂ} {n : ℤ} (hn : n ≠ 0)
+   100 | theorem hasDerivAt_slice {f : Plane → ℂ} {x y : ℝ}
+   442 | theorem native_mode_eq (k : Fin 2 → ℤ) (z : UnitAddTorus (Fin 2)) :
+   561 | theorem smooth_periodic_fourier_data {f : Plane → ℂ} (hf : ContDiff ℝ ∞ f)
+
+>>> NavierStokesAndEuler\NavierStokes\SmoothLoop.lean
+   127 | theorem cosineTilt_projection_bound (p₁ p₂ m amplitude θ : ℝ) :
+   148 | theorem exists_cosine_moments_with_projection (p₁ p₂ m V : ℝ) (hV : 0 ≤ V)
+   311 | theorem expTilt_projection (p₁ p₂ m d μ θ : ℝ) (hp : p₂ ≠ 0) :
+   317 | theorem expTilt_projection_lower (p₁ p₂ m d μ : ℝ) (hp : p₂ ≠ 0) (hd : 0 < d) :
+   350 | theorem extendedExpTilt_projection_positive (p₁ p₂ m d μ : ℝ)
+   372 | theorem phaseMap_hasDerivAt (d : CircleDensity) (θ : ℝ) :
+   553 | theorem rephase_projection_positive (d : CircleDensity) (t : ℝ → ℝ) (p₁ p₂ v : ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\SmoothPathFamily.lean
+   244 | theorem contDiffOn_odeFamily_of_joint (U : Set P) (V : Set ℝ)
+   255 | theorem odeFamily_initial (A : P × ℝ → E →L[ℝ] E) (x₀ : P → E)
+   263 | theorem odeFamily_hasDerivWithinAt (U : Set P) (V : Set ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\StateMomentBalances.lean
+  1037 | theorem norm_slowProjection_le : ‖slowProjection (S := S)‖ ≤ 1 := by
+
+>>> NavierStokesAndEuler\NavierStokes\StressActivation.lean
+    78 | theorem weightedPrimitive_hasDerivAt (T κ : ℝ) {J : Set ℝ} (hJ : IsOpen J) {B : Field}
+   110 | theorem controlled_hasDerivAt (T κ : ℝ) {J : Set ℝ} (hJ : IsOpen J) {F : Field}
+   834 | theorem profileHistory_hasDerivAt {D : RadialDomain} (P : Profiles D) (r : HistoryRow)
+   847 | theorem radius_hasDerivAt (X0 y : ℝ) : HasDerivAt (radius X0) (radius X0 y) y :=
+
+>>> NavierStokesAndEuler\NavierStokes\StressAlgebra.lean
+    82 | theorem angularPrimitive_hasDerivAt
+   102 | theorem axialPrimitive_hasDerivAt
+
+>>> NavierStokesAndEuler\NavierStokes\SupportedActualContext.lean
+    42 | theorem stressModel_smoothAt (n : ℕ) {y : Model} (hy : 0 < y.1) :
+    52 | theorem stress_smoothAt (n : ℕ) {p : Slow} (hp : p ∈ ActualCorrectionModels.stableDomain F.data.h) :
+
+>>> NavierStokesAndEuler\NavierStokes\SupportedParameterExtension.lean
+   201 | theorem modelEmbedding_log (y : Model) : (modelEmbedding y).2 0 = Real.log y.1 := by
+   204 | theorem modelEmbedding_radial (y : Model) : (modelEmbedding y).2 1 = y.2.1 := by
+   208 | theorem modelLift_contDiff {f : Model → V}
+   219 | theorem modelEmbedding_contDiffAt {y : Model} (hy : 0 < y.1) :
+   231 | theorem positiveExtension_contDiffAt {f : Model → V}
+   237 | theorem positiveExtension_eq {f : Model → V}
+   249 | theorem positiveExtension_supported {S : Set ℝ} {f : Model → V}
+   259 | theorem positiveExtension_iteratedFDeriv {f : Model → V}
+   275 | theorem positiveExtension_zero_parameter {f : Model → V}
+   294 | theorem normalizedStress_contDiffAt {y : Model} (hy : 0 < y.1) :
+   298 | theorem normalizedStress_eq {y : Model} (hy : 0 < y.1)
+   303 | theorem normalizedStress_supported {y : Model}
+   310 | theorem normalizedStress_zero_left {y : Model}
+   318 | theorem normalizedStress_iteratedFDeriv (n : ℕ) {y : Model} (hy : 0 < y.1)
+   328 | theorem normalizedStress_zero_parameter {y : Model} (heta : 2 ≤ |y.2.2|) :
+
+>>> NavierStokesAndEuler\NavierStokes\TailCone.lean
+   797 | theorem correctedFlat_hasDerivAt {d : TailData} {K : ℝ} (w : ResetWitness d K)
+   816 | theorem correctedEta_hasDerivAt {d : TailData} {K : ℝ} (w : ResetWitness d K) (eta y : ℝ) :
+   955 | theorem ode_constant_barrier {q a b : ℝ → ℝ} (hq : Continuous q) (ha : Continuous a)
+  1084 | theorem actualS_after_hasDerivAt {d : TailData} {K : ℝ} (w : ResetWitness d K)
+  1094 | theorem actualS_eta_after_hasDerivAt {d : TailData} {K : ℝ} (w : ResetWitness d K)
+
+>>> NavierStokesAndEuler\NavierStokes\TailEnergyBounds.lean
+   432 | theorem finalAngular_hasDerivAt_eta (d : TailData) (eta y : ℝ) :
+   450 | theorem energyDensity_hasDerivAt_eta (d : TailData) (eta y : ℝ) :
+   475 | theorem integral_energyDensity_hasDerivAt (d : TailData) (eta a b : ℝ) :
+   500 | theorem postPulseEnergy_hasDerivAt (d : TailData) (eta : ℝ) :
+   628 | theorem normalizedPostPulseEnergy_hasDerivAt (d : TailData) (eta : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\TailGaugePotential.lean
+    39 | theorem radial_slice_hasDerivAt {K : Point → ℝ} {p : Point}
+   206 | theorem heatPrimitive_hasDerivAt (C : ℝ) {h : ℝ} (hh : 0 < h)
+
+>>> NavierStokesAndEuler\NavierStokes\TangentODE.lean
+    65 | theorem hasDerivAt_integralCurve (f : C(Icc v.left v.right, E)) (t : ℝ) :
+   162 | theorem linear_uniform_lipschitz {a b : ℝ} (hab : a ≤ b)
+
+>>> NavierStokesAndEuler\NavierStokes\TemporalMeanUpdate.lean
+   197 | theorem periodic_coverMap {f : Plane → ℂ} (hp : SmoothFourierData.UnitPeriodic f) (n : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\TerminalEdgeFactor.lean
+   160 | theorem edgeCoordinate_hasDerivAt {R r : ℝ} (hR : 0 < R) (hr : 0 < r) :
+   262 | theorem logTaper_hasDerivAt (d : TailData) (y0 y : ℝ) :
+   536 | theorem logCoordinate_hasDerivAt {S s : ℝ} (hS : 0 < S) (hs : 0 < s) :
+  1501 | theorem profileS_hasDerivAt (y0 x : ℝ) : HasDerivAt (profileS y0) (-profileS y0 x) x := by
+  1505 | theorem profileZ_hasDerivAt (y0 η x : ℝ) :
+  1513 | theorem profileCarrier_hasDerivAt_edge (C : ℝ) (d : TailData) (y0 η x : ℝ) :
+  1536 | theorem profileAngularVelocity_hasDerivAt_edge (C : ℝ) (d : TailData) (y0 η x : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\TerminalHistoryBridge.lean
+   425 | theorem thetaStock_hasDerivAt (F : Profile) {XR C : ℝ} (w : CompensationWitness F XR C)
+   443 | theorem thetaWeight_hasDerivAt (F : Profile) {XR C : ℝ} (w : CompensationWitness F XR C)
+   466 | theorem axialWeight_hasDerivAt (F : Profile) {XR C : ℝ} (w : CompensationWitness F XR C)
+   547 | theorem log_radius_hasDerivAt {XR X : ℝ} (hXR : 0 < XR) (hX : 0 < X) :
+  1033 | theorem regularClock_hasDerivAt {q XR s : ℝ} (hq : 0 < q) (hXR : 0 < XR) (hs : 0 < s) :
+  1038 | theorem radiusClock_hasDerivAt {q XR r : ℝ} (hq : 0 < q) (hXR : 0 < XR) (hr : 0 < r) :
+  1079 | theorem physicalThetaWeight_hasDerivAt (F : Profile) {XR C t r z : ℝ}
+  1103 | theorem physicalAxialWeight_hasDerivAt (F : Profile) {XR C t s z : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\TerminalPressure.lean
+   320 | theorem parameterPartial_hasDerivAt {G : (ℝ × ℝ) → ℝ} {p : ℝ × ℝ}
+   327 | theorem deficitDensity_hasDerivAt_y (h ν v y : ℝ) {f : ℝ → ℝ}
+   352 | theorem compactDeficit_hasDerivAt_y {h B : ℝ} {f : ℝ → ℝ} {p : ℝ × ℝ}
+   383 | theorem taperedPressureFactor_hasDerivAt_y {h Y : ℝ} {f : ℝ → ℝ} {p : ℝ × ℝ}
+   531 | theorem logX_hasDerivAt_z {h : ℝ} {p : SimilarityProfile.PhysicalPoint}
+   604 | theorem canonicalPressure_hasDerivAt_z (C : ℝ) {h Y : ℝ} {f : ℝ → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\TerminalStress.lean
+    39 | theorem boundary_hasDerivAt {K f : ℝ → ℝ} {r : ℝ} (hr : r ≠ 0)
+   234 | theorem radialSlice_hasDerivAt {G : PhysicalProfile} {t r z : ℝ}
+   244 | theorem timeSlice_hasDerivAt {G : PhysicalProfile} {p : PhysicalPoint}
+   302 | theorem flattening_time_hasDerivAt {h : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   317 | theorem flattening_radial_hasDerivAt {h t r z : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+   459 | theorem neg_tailIntegral_hasDerivAt {g : ℝ → ℝ} {a b : ℝ} (hab : a < b)
+
+>>> NavierStokesAndEuler\NavierStokes\TorusInverse.lean
+    68 | def mode (k : Frequency) (x : Plane) : ℂ := Complex.exp (phase k x)
+    76 | theorem norm_mode (k : Frequency) (x : Plane) : ‖mode k x‖ = 1 := by
+    80 | theorem continuous_mode (k : Frequency) : Continuous (mode k) :=
+   106 | def series (a : Frequency → ℂ) (x : Plane) : ℂ := ∑' k, a k * mode k x
+   349 | def torusMode (k : Frequency) : C(Torus, ℂ) where
+   354 | theorem norm_torusMode (k : Frequency) (z : Torus) : ‖torusMode k z‖ = 1 := by
+   357 | def torusSeries (a : Frequency → ℂ) (z : Torus) : ℂ := ∑' k, a k * torusMode k z
+   359 | theorem mode_eq_torusMode (k : Frequency) (x : Plane) :
+   388 | theorem integral_fourier (n : ℤ) :
+   395 | theorem integral_torusMode (k : Frequency) :
+   529 | theorem hasDerivAt_parameter_series (a a' : ℝ → Frequency → ℂ) (B : Frequency → ℝ)
+   541 | theorem hasDerivAt_parameter_inverse (d : Direction) (a a' : ℝ → Frequency → ℂ)
+
+>>> NavierStokesAndEuler\NavierStokes\TransitionRamp.lean
+    59 | theorem integrate_hasDerivAt {J : Set ℝ} (hJ : IsOpen J) (initial : ℝ → ℝ) {slope : Field}
+   286 | theorem logAmplitude_hasDerivAt (hJ : IsOpen J) (T κ w₁ w₂ y : ℝ) {η : ℝ} (hη : η ∈ J) :
+   292 | theorem axialVelocity_hasDerivAt (hJ : IsOpen J) (T κ w₁ y : ℝ) {η : ℝ} (hη : η ∈ J) :
+  1107 | theorem physicalF_hasDerivAt {T κ w₁ w₂ : ℝ} (hT : 0 < T)
+  1130 | theorem physicalU_hasDerivAt {T κ w₁ w₂ : ℝ} (hT : 0 < T)
+
+>>> NavierStokesAndEuler\NavierStokes\TransportPrimitive.lean
+   320 | theorem shift_hasDerivAt (M : ℝ) (v : E) (z : ℝ × E) (u : ℝ) :
+   327 | theorem shifted_hasDerivAt {f : ℝ × E → F} (hf : ContDiff ℝ ∞ f)
+
+>>> NavierStokesAndEuler\NavierStokes\UniformAngularReset.lean
+   462 | theorem baseWeight_hasDerivAt (d : TailData) (y : ℝ) :
+   470 | theorem baseHistory_hasDerivAt (d : TailData) (y : ℝ) :
+   597 | theorem logShape_hasDerivAt (eta : ℝ) :
+   621 | theorem flatWeight_eta_hasDerivAt (d : TailData) (eta y : ℝ) :
+   643 | theorem shape_hasDerivAt (eta : ℝ) :
+   656 | theorem flatHistory_hasDerivAt (d : TailData) (eta y : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\VariableGaugeMean.lean
+   191 | theorem cutoffModel_contDiffOn {a : ℝ} (ha : 0 < a) (d b : ℝ) :
+   198 | theorem densityModel_contDiffOn {a b : ℝ} (hab : a < b) :
+  1508 | theorem normalizedCutoffModel_contDiffOn (d a b : ℝ) :
+  1791 | theorem chartKernel_unweighted_moving (g : MeanRankUpdate.ModelPoint → ℝ)
+  2580 | theorem cutoffRadialDerivativeModel_contDiffOn {a : ℝ} (ha : 0 < a) (d b : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ViscousPropagator.lean
+   309 | theorem hasDerivAt_envelope {rate : ℝ → ℝ} (hrate : Continuous rate)
+
+>>> NavierStokesAndEuler\NavierStokes\VolterraParity.lean
+   684 | theorem hasDerivAt_glue_zero {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+   696 | theorem symmetricSolution_hasDerivAt_zero {R : ℝ} (hR : 0 ≤ R)
+
+>>> NavierStokesAndEuler\NavierStokes\VolterraRegularity.lean
+    87 | theorem regularPrimitive_hasDerivAt_on (c : ℕ) {R : ℝ} {f : ℝ → E}
+   127 | theorem weightedMean_hasDerivAt_on (c : ℕ) {R : ℝ} {f : ℝ → E}
+   392 | theorem radiusProjection_continuous (R : ℝ) (hR : 0 ≤ R) :
+   395 | theorem radiusProjection_eq (R : ℝ) (hR : 0 ≤ R) {r : ℝ} (hr : r ∈ Icc (-R) R) :
+
+>>> NavierStokesAndEuler\NavierStokes\WaveInteractionBounds.lean
+   315 | theorem transport_mode_left (R : D → ℝ) (Vr Vθ Vz : D → D) (κ : ℝ)
+   322 | theorem transport_mode_right (R : D → ℝ) (Vr Vθ Vz : D → D) (κ : ℝ)
+   337 | theorem transport_modes (R : D → ℝ) (Vr Vθ Vz : D → D) (κ κ' : ℝ)
+   587 | theorem vectorMode_conjugate (ν : ℝ) (Φ : D → ℝ) (a : D → ComplexVector) (x : D) (i : Fin 3) :
+   806 | theorem real_modes_identity {s : StripData D} {P : ℕ → D → ℝ} {β κ : ℝ}
+   836 | theorem real_equal_modes_identity {s : StripData D} {P : ℕ → D → ℝ} {β κ : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\WaveStageContinuation.lean
+   287 | theorem realProjection (hab : CoeffEqOn U a b) : CoeffEqOn U (realCoefficients a) (realCoefficients b) := by
+
+>>> NavierStokesAndEuler\NavierStokes\WeightedODEJets.lean
+   688 | theorem norm_iteratedFDeriv_odeFamily_le_polynomial (hab : a ≤ b)
+
+>>> NavierStokesAndEuler\NavierStokes\WithinJointODE.lean
+    19 | theorem contDiffOn_odeFamily (hab : a ≤ b) {U : Set P} {V : Set ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ZerothStressIdentity.lean
+    86 | theorem square_half_hasDerivAt (R : ℝ) : HasDerivAt (fun r : ℝ => r ^ 2 / 2) R R := by
+    91 | theorem weightedTheta_hasDerivAt (h : ℝ) {R eta : ℝ}
+   108 | theorem weightedAxial_hasDerivAt (h : ℝ) {R eta : ℝ}

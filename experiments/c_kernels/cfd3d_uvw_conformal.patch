@@ -1,0 +1,21 @@
+--- a/src/CfdSolver/Cpp/UvwCpp.cpp
++++ b/src/CfdSolver/Cpp/UvwCpp.cpp
+@@ -24,6 +24,7 @@
+ #include "Defines.hpp"
+ #include "UvwCpp.hpp"
+ #include "../Flag.hpp"
++#include "cfd3d_conformal_adapter.hpp"
+ 
+ void calculateFghCpp(
+@@ -72,8 +73,10 @@
+                             )
+                     );
+ 
++                    const Real omega_sq = sintiez::cellVorticitySqMac(i, j, k, dx, dy, dz, U, V, W);
++                    const Real phi_sq = sintiez::conformalPhiSq(omega_sq);
+                     F[IDXF(i,j,k)] = U[IDXU(i,j,k)] + dt * (
+-                            (1/Re)*(d2u_dx2+d2u_dy2+d2u_dz2)-
++                            (phi_sq/Re)*(d2u_dx2+d2u_dy2+d2u_dz2)-
+                             du2_dx-duv_dy-duw_dz+
+                             GX-(beta/2)*(T[IDXT(i,j,k)]+T[IDXT(i+1,j,k)])*GX
+                     );

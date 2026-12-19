@@ -1,0 +1,53 @@
+{
+  "experiment": "Clean 1000-Step Barotropic Jet Forecast Benchmark vs Reference DNS (128x128)",
+  "reference_dns": {
+    "jet_energy_k_le_5": 0.65608,
+    "uv_enstrophy_k_ge_16": 1.215e-05
+  },
+  "results": [
+    {
+      "strategy": "Raw_AI_Surrogate (kappa=0)",
+      "survived_1000": true,
+      "blowup_step": null,
+      "elapsed_sec": 9.3,
+      "total_substeps": 1000,
+      "jet_energy_retention_pct": 99.79,
+      "uv_enstrophy_ratio_to_dns": 21.25,
+      "rel_L2_error_vs_dns": 0.8762,
+      "max_phi_sq": 1.0
+    },
+    {
+      "strategy": "AI + Smagorinsky (Cs=0.17)",
+      "survived_1000": true,
+      "blowup_step": null,
+      "elapsed_sec": 8.86,
+      "total_substeps": 1000,
+      "jet_energy_retention_pct": 98.87,
+      "uv_enstrophy_ratio_to_dns": 14.71,
+      "rel_L2_error_vs_dns": 0.7333,
+      "max_phi_sq": 414.03
+    },
+    {
+      "strategy": "AI + Conformal (fixed dt)",
+      "survived_1000": true,
+      "blowup_step": null,
+      "elapsed_sec": 9.37,
+      "total_substeps": 1000,
+      "jet_energy_retention_pct": 99.78,
+      "uv_enstrophy_ratio_to_dns": 21.21,
+      "rel_L2_error_vs_dns": 0.8754,
+      "max_phi_sq": 14.51
+    },
+    {
+      "strategy": "AI + Conformal + CertifiedCFL",
+      "survived_1000": true,
+      "blowup_step": null,
+      "elapsed_sec": 12.33,
+      "total_substeps": 1000,
+      "jet_energy_retention_pct": 99.78,
+      "uv_enstrophy_ratio_to_dns": 21.21,
+      "rel_L2_error_vs_dns": 0.8754,
+      "max_phi_sq": 14.51
+    }
+  ]
+}

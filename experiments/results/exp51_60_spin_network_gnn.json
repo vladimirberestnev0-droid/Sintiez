@@ -1,0 +1,16 @@
+{
+  "cluster_vi_51_60": {
+    "nodes": 120,
+    "su2_area_gap": 5.17005,
+    "su2_uv_dirichlet_cap": 1.54738,
+    "max_eigenvalue_std_L": 10.1197,
+    "max_eigenvalue_su2_L": 1.2835,
+    "spectral_gap_lambda2_su2": 0.02891,
+    "gnn_32_layers_oversmoothing": {
+      "initial_dirichlet_energy": 9884.73,
+      "std_gnn_32L_energy_retained_pct": 0.022,
+      "su2_gnn_32L_energy_retained_pct": 1.064
+    },
+    "porous_media_permeability_59": 0.37972
+  }
+}

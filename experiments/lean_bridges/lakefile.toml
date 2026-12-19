@@ -1,0 +1,6 @@
+name = "SintiezBridges31"
+version = "0.1.0"
+
+[[require]]
+name = "NavierStokesMathlib"
+path = "../../lean_proofs/NavierStokesMathlib"

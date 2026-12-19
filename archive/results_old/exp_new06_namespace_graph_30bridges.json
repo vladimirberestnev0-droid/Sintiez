@@ -1,0 +1,413 @@
+{
+  "total_nodes": 87275,
+  "total_edges": 727163,
+  "cross_repo_edges": 52535,
+  "decls_by_repo": {
+    "NavierStokesMathlib": 839,
+    "NavierStokesAndEuler": 49693,
+    "buckmaster-navier-stokes": 38485,
+    "LeanMillenniumPrizeProblems": 67,
+    "SintiezBridges30": 155
+  },
+  "bridges_files_count": 30,
+  "connected_bridge_files": 30,
+  "top_10_global_links": [
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.GalerkinBridge.GalerkinConformalVectorField",
+      "target_decl": "NavierStokesMathlib::NavierStokesGalerkinExistence.GalerkinConformalVectorField",
+      "score": 2.152,
+      "shared_concepts": [
+        "bounded_on_ball",
+        "GalerkinConformalVectorField",
+        "lipschitz_on_ball",
+        "GalerkinSpace"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.GalerkinBridge.GalerkinConformalVectorField",
+      "target_decl": "NavierStokesMathlib::NavierStokesGalerkinExistence.exists_local_galerkin_solution",
+      "score": 2.152,
+      "shared_concepts": [
+        "bounded_on_ball",
+        "GalerkinConformalVectorField",
+        "lipschitz_on_ball",
+        "GalerkinSpace"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalGronwallConvergenceBridge.gronwall_perturbation_via_bkm_bridge",
+      "target_decl": "NavierStokesMathlib::NavierStokesBKMBridge.gronwall_integral_bound",
+      "score": 2.112,
+      "shared_concepts": [
+        "h_diff_ineq",
+        "hY_deriv",
+        "gronwall_integral_bound"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.GalerkinBridge.lipschitzWith_implies_galerkinConformalVectorField",
+      "target_decl": "NavierStokesMathlib::NavierStokesGalerkinExistence.exists_local_galerkin_solution",
+      "score": 1.693,
+      "shared_concepts": [
+        "GalerkinConformalVectorField",
+        "hM_nonneg",
+        "lipschitzOnWith",
+        "GalerkinSpace"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalStretchingAbsorptionBridge.derive_closed_3d_sextic_enstrophy_ode",
+      "target_decl": "NavierStokesMathlib::NavierStokesH2Budget.pointwise_h2_dissipation_bound",
+      "score": 1.533,
+      "shared_concepts": [
+        "h_bal",
+        "h_half_diss",
+        "h_abs"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalStretchingAbsorptionBridge.derive_closed_3d_sextic_enstrophy_ode",
+      "target_decl": "NavierStokesMathlib::NavierStokesH1ToH2Bridge.derive_closed_h2_budget_from_conformal_H1",
+      "score": 1.533,
+      "shared_concepts": [
+        "h_bal",
+        "h_half_diss",
+        "h_abs"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.WaldKSSBridge.conformal_viscosity_preserves_kss_bound",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeyl5DLift.horizon_membrane_viscosity_from_5d_lift",
+      "score": 1.3,
+      "shared_concepts": [
+        "conformalFactorSq_ge_one",
+        "hhbar"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalStretchingAbsorptionBridge.derive_closed_3d_sextic_enstrophy_ode",
+      "target_decl": "NavierStokesMathlib::GrandUnifiedNavierStokes.grand_unified_planck_navier_stokes",
+      "score": 1.29,
+      "shared_concepts": [
+        "h_bal",
+        "h_half_diss",
+        "h_alg"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalGronwallConvergenceBridge.gronwall_perturbation_via_bkm_bridge",
+      "target_decl": "NavierStokesMathlib::NavierStokesMainLinkage.construct_and_verify_geometric_zeta_bridge",
+      "score": 1.263,
+      "shared_concepts": [
+        "h_int",
+        "NavierStokesBKMBridge"
+      ]
+    },
+    {
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalGronwallConvergenceBridge.integrating_factor_deriv_nonpos",
+      "target_decl": "NavierStokesMathlib::NavierStokesLerayOrthogonality.exponential_enstrophy_decay_cube",
+      "score": 1.196,
+      "shared_concepts": [
+        "h_prod",
+        "h_diff_ineq",
+        "h_exp"
+      ]
+    }
+  ],
+  "best_link_per_bridge_file": [
+    {
+      "bridge_file": "AgmonPoincareCubeUnified.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.UpstreamFunctional.witness_sine_fundamental_mode_bounds",
+      "target_decl": "NavierStokesMathlib::NavierStokesLQCBounce.witness_dynamic_lqc_bounce",
+      "score": 0.91,
+      "shared_concepts": [
+        "hsqrt_pos"
+      ]
+    },
+    {
+      "bridge_file": "BKMComparatorBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.BKMBridge.finite_bkmCubeIntegral_ne_top",
+      "target_decl": "NavierStokesMathlib::NavierStokesMasterV3.master_geometric_zeta_regularity",
+      "score": 1.029,
+      "shared_concepts": [
+        "BKM_crit",
+        "bkmCubeIntegral",
+        "h_int"
+      ]
+    },
+    {
+      "bridge_file": "BuckmasterBlowupCounterBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.BuckmasterBridge.conformal_shrinks_buckmaster_supBoundFactor",
+      "target_decl": "NavierStokesMathlib::NavierStokesBuckmasterAlpege.witness_buckmaster_alpege_suppression",
+      "score": 0.992,
+      "shared_concepts": [
+        "hCom",
+        "C_omega"
+      ]
+    },
+    {
+      "bridge_file": "BuckmasterOrbitalSuppressionBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.BuckmasterOrbitalSuppressionBridge.conformal_viscosity_exceeds_unstable_exponent",
+      "target_decl": "NavierStokesMathlib::NavierStokesStandardModel.barvinsky_vilkovisky_alpha_pos_of_nonempty",
+      "score": 0.91,
+      "shared_concepts": [
+        "h_num_pos"
+      ]
+    },
+    {
+      "bridge_file": "ConformalCalderonZygmundBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalCalderonZygmundBridge.end_to_end_3d_stretching_chain_gives_lgn",
+      "target_decl": "NavierStokesMathlib::NavierStokesBiotSavartBridge.derive_biot_savart_log_bound",
+      "score": 0.91,
+      "shared_concepts": [
+        "h_cz"
+      ]
+    },
+    {
+      "bridge_file": "ConformalEnstrophyODEBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalEnstrophyODEBridge.young_4_4thirds_absorption",
+      "target_decl": "NavierStokesMathlib::NavierStokesPalinstrophySuppression.derive_conformal_suppression_H1",
+      "score": 1.116,
+      "shared_concepts": [
+        "h_sq1",
+        "h_sq2"
+      ]
+    },
+    {
+      "bridge_file": "ConformalFalsifiabilityThresholdsBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalFalsifiabilityThresholdsBridge.dns_uv_tail_suppression_bound",
+      "target_decl": "NavierStokesMathlib::NavierStokesSubcriticalW14.pointwise_quartic_logarithmic_coercivity",
+      "score": 1.194,
+      "shared_concepts": [
+        "one_le_div",
+        "h_ratio_ge1"
+      ]
+    },
+    {
+      "bridge_file": "ConformalFourierPlancherelBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalFourierPlancherelBridge.plancherel_hessian_eq_grad_vorticity_modes",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "ConformalGradUSobolevBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalGradUSobolevBridge.derive_grad_u_sobolev_from_loomis_whitney",
+      "target_decl": "NavierStokesMathlib::NavierStokesHelicity.interval_cauchy_schwarz_sqrt",
+      "score": 1.102,
+      "shared_concepts": [
+        "h_den",
+        "h_num"
+      ]
+    },
+    {
+      "bridge_file": "ConformalGronwallConvergenceBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalGronwallConvergenceBridge.gronwall_perturbation_via_bkm_bridge",
+      "target_decl": "NavierStokesMathlib::NavierStokesBKMBridge.gronwall_integral_bound",
+      "score": 2.112,
+      "shared_concepts": [
+        "h_diff_ineq",
+        "hY_deriv",
+        "gronwall_integral_bound"
+      ]
+    },
+    {
+      "bridge_file": "ConformalL3SobolevBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalL3SobolevBridge.rpow_sobolev_half_split",
+      "target_decl": "NavierStokesMathlib::NavierStokesLigoConsistency.witness_ligo_two_regime_consistency",
+      "score": 0.91,
+      "shared_concepts": [
+        "h_pow"
+      ]
+    },
+    {
+      "bridge_file": "ConformalLGNStretchingBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalLGNStretchingBridge.derive_3d_lgn_stretching_from_holder_sobolev",
+      "target_decl": "NavierStokesMathlib::NavierStokesBiotSavartBridge.derive_biot_savart_log_bound",
+      "score": 0.721,
+      "shared_concepts": [
+        "C_CZ"
+      ]
+    },
+    {
+      "bridge_file": "ConformalLebesgueInterpBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalLebesgueInterpBridge.lintegral_rpow3_le_rpow2_rpow6",
+      "target_decl": "buckmaster-navier-stokes::Breakdown.far_stress_le",
+      "score": 0.91,
+      "shared_concepts": [
+        "hm32"
+      ]
+    },
+    {
+      "bridge_file": "ConformalLogToQuadraticBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalLogToQuadraticBridge.log_factor_ge_quadratic_ln2",
+      "target_decl": "NavierStokesMathlib::SubPlanckianPhysicsComplete.sub_planckian_hyperviscosity_trap",
+      "score": 1.076,
+      "shared_concepts": [
+        "h_pref",
+        "h_ratio"
+      ]
+    },
+    {
+      "bridge_file": "ConformalLoomisWhitneySobolevBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalLoomisWhitneySobolevBridge.derive_3d_sobolev_l6_from_loomis_whitney",
+      "target_decl": "NavierStokesMathlib::NavierStokesHelicity.interval_cauchy_schwarz_sqrt",
+      "score": 1.102,
+      "shared_concepts": [
+        "h_den",
+        "h_num"
+      ]
+    },
+    {
+      "bridge_file": "ConformalPDEBalanceAndDifferenceBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalPDEBalanceAndDifferenceBridge.derive_subcritical_difference_ode_from_pde",
+      "target_decl": "NavierStokesMathlib::NavierStokesMainLinkage.construct_and_verify_geometric_zeta_bridge",
+      "score": 0.621,
+      "shared_concepts": [
+        "h_res"
+      ]
+    },
+    {
+      "bridge_file": "ConformalSelfSimilarArrestBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalSelfSimilarArrestBridge.quartic_dissipation_arrests_blowup",
+      "target_decl": "NavierStokesMathlib::NavierStokesParameterFree.turbulent_cascade_self_regulation",
+      "score": 0.621,
+      "shared_concepts": [
+        "hW_pos"
+      ]
+    },
+    {
+      "bridge_file": "ConformalStretchingAbsorptionBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalStretchingAbsorptionBridge.derive_closed_3d_sextic_enstrophy_ode",
+      "target_decl": "NavierStokesMathlib::NavierStokesH1ToH2Bridge.derive_closed_h2_budget_from_conformal_H1",
+      "score": 1.533,
+      "shared_concepts": [
+        "h_bal",
+        "h_half_diss",
+        "h_abs"
+      ]
+    },
+    {
+      "bridge_file": "ConformalTripleHolderBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalTripleHolderBridge.derive_triple_lintegral_holder_2_6_3",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "ConformalUpperBoundAndSuperfluidBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConformalUpperBoundAndSuperfluidBridge.galerkin_ode_energy_dissipation_without_contract",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "ConstantsCompatibilityBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.ConstantsBridge.witness_agmon_sine_mode_strict_slack",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "EnstrophyEnergyBalanceBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.EnstrophyEnergyBridge.witness_coupled_energy_enstrophy_decay",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "Float64RoundingBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.Float64Bridge.float64_cfl_step_remains_certified",
+      "target_decl": "NavierStokesMathlib::NavierStokesGalerkinExistence.exists_local_galerkin_solution",
+      "score": 0.721,
+      "shared_concepts": [
+        "h_le_one"
+      ]
+    },
+    {
+      "bridge_file": "GalerkinPicardComparatorBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.GalerkinBridge.GalerkinConformalVectorField",
+      "target_decl": "NavierStokesMathlib::NavierStokesGalerkinExistence.exists_local_galerkin_solution",
+      "score": 2.152,
+      "shared_concepts": [
+        "bounded_on_ball",
+        "GalerkinConformalVectorField",
+        "lipschitz_on_ball",
+        "GalerkinSpace"
+      ]
+    },
+    {
+      "bridge_file": "LerayProjectorBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.LerayBridge.witness_lerayModeK100_nontrivial",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "PlanckThresholdAuditBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.PlanckThresholdBridge.effective_viscosity_exceeds_any_bound",
+      "target_decl": "NavierStokesMathlib::NavierStokesBuckmasterAlpege.buckmaster_alpege_blowup_forbidden_before_singularity",
+      "score": 1.194,
+      "shared_concepts": [
+        "h_term_ge",
+        "one_le_div"
+      ]
+    },
+    {
+      "bridge_file": "SpinNetworkLaplacianBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.SpinNetworkBridge.su2_quantum_dirichlet_uv_bound",
+      "target_decl": "NavierStokesMathlib::NavierStokesDiscreteQuantum.discrete_planck_laplacian_uv_cutoff",
+      "score": 0.91,
+      "shared_concepts": [
+        "h_deg_bound"
+      ]
+    },
+    {
+      "bridge_file": "SymPyGeneratedWitnessBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.SymPyWitnessBridge.sympy_witness_hasDerivAt",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeakPDELimit.witness_weak_pde_limit_bridge",
+      "score": 0.563,
+      "shared_concepts": [
+        "axioms",
+        "print"
+      ]
+    },
+    {
+      "bridge_file": "Torus3ToMillenniumBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.Torus3Bridge.interface_bridge_periodic_unit_cube",
+      "target_decl": "buckmaster-navier-stokes::Breakdown.CertCell.Bridge.Internal.PinHalf.pin_identity",
+      "score": 0.721,
+      "shared_concepts": [
+        "hlat"
+      ]
+    },
+    {
+      "bridge_file": "WaldKSSViscosityBridge.lean",
+      "bridge_decl": "SintiezBridges30::Sintiez.WaldKSSBridge.conformal_viscosity_preserves_kss_bound",
+      "target_decl": "NavierStokesMathlib::NavierStokesWeyl5DLift.horizon_membrane_viscosity_from_5d_lift",
+      "score": 1.3,
+      "shared_concepts": [
+        "conformalFactorSq_ge_one",
+        "hhbar"
+      ]
+    }
+  ]
+}

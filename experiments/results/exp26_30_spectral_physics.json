@@ -1,0 +1,38 @@
+{
+  "cluster_iii_26_30": {
+    "identical_forcing_seed": 12345,
+    "unregularized_nu_1e_6": {
+      "aliasing_leak_Linf": 0.0,
+      "divergence_Linf": 7.469028420785095e-15,
+      "stationary_energy": 0.01715,
+      "stationary_enstrophy": 5.301,
+      "S2_r4": 0.015088,
+      "S4_r4": 0.000693,
+      "S6_r4": 5.4e-05,
+      "intermittency_flatness_S4_S2sq": 3.0423,
+      "max_phi_sq": 1.0
+    },
+    "smagorinsky_Cs_0_17": {
+      "aliasing_leak_Linf": 0.0,
+      "divergence_Linf": 7.20101371390746e-15,
+      "stationary_energy": 0.01559,
+      "stationary_enstrophy": 3.57,
+      "S2_r4": 0.012063,
+      "S4_r4": 0.000435,
+      "S6_r4": 2.6e-05,
+      "intermittency_flatness_S4_S2sq": 2.9871,
+      "max_phi_sq": 1.0
+    },
+    "conformal_kappa_2e_3": {
+      "aliasing_leak_Linf": 0.0,
+      "divergence_Linf": 8.488774991719804e-15,
+      "stationary_energy": 0.01715,
+      "stationary_enstrophy": 5.3,
+      "S2_r4": 0.015086,
+      "S4_r4": 0.000692,
+      "S6_r4": 5.4e-05,
+      "intermittency_flatness_S4_S2sq": 3.0423,
+      "max_phi_sq": 3.5018
+    }
+  }
+}

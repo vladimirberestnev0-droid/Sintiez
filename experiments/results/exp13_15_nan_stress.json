@@ -1,0 +1,27 @@
+{
+  "grid": "32x32 (coarse)",
+  "viscosity_nu": 1e-06,
+  "classic_solver_kappa_0": {
+    "kappa": 0.0,
+    "certified_cfl": false,
+    "completed_steps": 76,
+    "blowup_step": 77,
+    "final_max_vorticity": null,
+    "enstrophy_samples": []
+  },
+  "conformal_stabilized_solver": {
+    "kappa": 0.005,
+    "certified_cfl": true,
+    "completed_steps": 600,
+    "blowup_step": null,
+    "final_max_vorticity": 1776.2094149010054,
+    "enstrophy_samples": [
+      312.3991944904567,
+      1750.2752788625974,
+      3678.6195345192014,
+      15353.202850303387,
+      44663.80392728686,
+      108863.54691976708
+    ]
+  }
+}

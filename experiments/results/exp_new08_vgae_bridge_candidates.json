@@ -1,0 +1,281 @@
+{
+  "total_nodes": 89457,
+  "total_edges": 1263732,
+  "backend": "scipy_sparse_gcn_tfidf4096_top96",
+  "spectral_fingerprints": {
+    "NavierStokesMathlib": {
+      "nodes": 839,
+      "edges_internal": 4185,
+      "components": 62,
+      "largest_comp": 742,
+      "spectral_gap": 0.018291,
+      "triangles_sample4k": 6935.0
+    },
+    "NavierStokesAndEuler": {
+      "nodes": 49851,
+      "edges_internal": 787644,
+      "components": 653,
+      "largest_comp": 49162,
+      "spectral_gap": 0.0,
+      "triangles_sample4k": 21697.0
+    },
+    "buckmaster-navier-stokes": {
+      "nodes": 38511,
+      "edges_internal": 344233,
+      "components": 351,
+      "largest_comp": 38152,
+      "spectral_gap": 0.0,
+      "triangles_sample4k": 6167.0
+    },
+    "LeanMillenniumPrizeProblems": {
+      "nodes": 67,
+      "edges_internal": 208,
+      "components": 2,
+      "largest_comp": 66,
+      "spectral_gap": 0.110055,
+      "triangles_sample4k": 134.0
+    },
+    "SintiezBridges34": {
+      "nodes": 189,
+      "edges_internal": 201,
+      "components": 69,
+      "largest_comp": 16,
+      "spectral_gap": 0.130746,
+      "triangles_sample4k": 67.0
+    }
+  },
+  "top_10_core_to_external_candidates": [
+    {
+      "cosine_sim": 0.9968,
+      "node_a": "NavierStokesMathlib::NavierStokesHydroRicciDerivation.witness_anisotropic_vortex_tube",
+      "file_a": "Layer4_RicciEinsteinPlanck\\EinsteinAndWeyl\\HydroRicciPerelmanDerivation.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.FracInternal.MildProfileOrbit.alg_step",
+      "file_b": "Breakdown\\FracCert\\MildProfileOrbit.lean",
+      "shared_tokens": [
+        "maxHeartbeats",
+        "set_option"
+      ]
+    },
+    {
+      "cosine_sim": 0.9962,
+      "node_a": "NavierStokesMathlib::NavierStokesPlanckRenorm.rotateVorticity3D",
+      "file_a": "Layer4_RicciEinsteinPlanck\\EinsteinAndWeyl\\PlanckScaleRenormalization.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CellCert.CellAnalysis.RadialProjBoundInternal.sol",
+      "file_b": "Breakdown\\FracCell\\RadialProjBound.lean",
+      "shared_tokens": [
+        "Matrix",
+        "mulVec"
+      ]
+    },
+    {
+      "cosine_sim": 0.9857,
+      "node_a": "NavierStokesMathlib::NavierStokesLQCBounce.lqcAreaGap_pos",
+      "file_a": "Layer4_RicciEinsteinPlanck\\LQCAndSpinNetworks\\LQCHolonomyBounce.lean",
+      "node_b": "NavierStokesAndEuler::NavierStokes.LoopVariance.gaussianMass_pos",
+      "file_b": "NavierStokes\\LoopVariance.lean",
+      "shared_tokens": [
+        "pi_pos",
+        "sqrt_pos"
+      ]
+    },
+    {
+      "cosine_sim": 0.9355,
+      "node_a": "NavierStokesMathlib::NavierStokesWeakPDELimit.GalerkinToWeakPDESystem",
+      "file_a": "Layer3_ConformalRegularity\\CantorLimit\\WeakPDESolutionLimit.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.Coercive.Internal.CurlGraphMollify.tendsto_inv_succ",
+      "file_b": "Breakdown\\Cert\\CoerciveTestDensityCurlApproxBase.lean",
+      "shared_tokens": [
+        "Tendsto",
+        "atTop",
+        "nhds"
+      ]
+    },
+    {
+      "cosine_sim": 0.9152,
+      "node_a": "NavierStokesMathlib::NavierStokesEpsteinZeta.natAbs_cast_sq",
+      "file_a": "Layer1_Foundations\\SobolevAndZeta\\EpsteinZeta3D.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CellCert.Reduction.natAbs_real",
+      "file_b": "Breakdown\\FracCell\\ReductionPointwiseUnresolvedPointwise_of.lean",
+      "shared_tokens": [
+        "cast_abs",
+        "cast_natCast",
+        "natAbs",
+        "natCast_natAbs"
+      ]
+    },
+    {
+      "cosine_sim": 0.9114,
+      "node_a": "NavierStokesMathlib::NavierStokesCube3PoincareClosed.measurable_prodToCube",
+      "file_a": "Layer1_Foundations\\GeometryAndPoincare\\Cube3PoincareClosed.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CertCell.Bridge.Internal.HeightOrbit.orbitPt_meas",
+      "file_b": "Breakdown\\CertCell\\ModeHeightOrbitAverage.lean",
+      "shared_tokens": [
+        "Measurable",
+        "comp",
+        "measurable_fst",
+        "measurable_snd"
+      ]
+    },
+    {
+      "cosine_sim": 0.8862,
+      "node_a": "NavierStokesMathlib::NavierStokesPlanckRenorm.rotateVorticity3D",
+      "file_a": "Layer4_RicciEinsteinPlanck\\EinsteinAndWeyl\\PlanckScaleRenormalization.lean",
+      "node_b": "NavierStokesAndEuler::NavierStokes.MomentRepair.coefficients",
+      "file_b": "NavierStokes\\MomentRepair.lean",
+      "shared_tokens": [
+        "Matrix",
+        "mulVec"
+      ]
+    },
+    {
+      "cosine_sim": 0.8743,
+      "node_a": "NavierStokesMathlib::NavierStokesPlanckRenorm.rotateVorticity3D",
+      "file_a": "Layer4_RicciEinsteinPlanck\\EinsteinAndWeyl\\PlanckScaleRenormalization.lean",
+      "node_b": "NavierStokesAndEuler::NavierStokes.PositiveAxisSystem.A1_high_parameters_irrelevant",
+      "file_b": "NavierStokes\\PositiveAxisSystem.lean",
+      "shared_tokens": [
+        "Matrix",
+        "mulVec"
+      ]
+    },
+    {
+      "cosine_sim": 0.8679,
+      "node_a": "NavierStokesMathlib::NavierStokesDiscreteQuantum.discretePlanckLaplacian",
+      "file_a": "Layer4_RicciEinsteinPlanck\\LQCAndSpinNetworks\\DiscreteQuantumLaplacian.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CellCert.CellFormula.CanonicalInputs.Internal.freePart_smul",
+      "file_b": "Breakdown\\FracCell\\CanonicalInputs.lean",
+      "shared_tokens": [
+        "DecidableEq",
+        "Fintype"
+      ]
+    },
+    {
+      "cosine_sim": 0.8675,
+      "node_a": "NavierStokesMathlib::NavierStokesDiscreteQuantum.discreteL2NormSq",
+      "file_a": "Layer4_RicciEinsteinPlanck\\LQCAndSpinNetworks\\DiscreteQuantumLaplacian.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CellCert.CellFormula.CanonicalInputs.Internal.freePart_smul",
+      "file_b": "Breakdown\\FracCell\\CanonicalInputs.lean",
+      "shared_tokens": [
+        "DecidableEq",
+        "Fintype"
+      ]
+    }
+  ],
+  "top_10_bridges_to_external_candidates": [
+    {
+      "cosine_sim": 1.0,
+      "node_a": "SintiezBridges34::Sintiez.Torus3Bridge.IsOnePeriodic",
+      "file_a": "Torus3ToMillenniumBridge.lean",
+      "node_b": "NavierStokesAndEuler::NavierStokes.Comparator.IsOnePeriodic",
+      "file_b": "NavierStokes\\ComparatorDefinitions.lean",
+      "shared_tokens": [
+        "EuclideanSpace",
+        "IsOnePeriodic"
+      ]
+    },
+    {
+      "cosine_sim": 0.9996,
+      "node_a": "SintiezBridges34::Sintiez.ConformalLogToQuadraticBridge.kerr_spin_horizon_factor_ge_one",
+      "file_a": "ConformalLogToQuadraticBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CellCert.GivenModel.GivenModelRegionInternal.one_le_sqrt_two",
+      "file_b": "Breakdown\\FracCell\\GivenModelRegion.lean",
+      "shared_tokens": [
+        "sqrt_le_sqrt",
+        "sqrt_one"
+      ]
+    },
+    {
+      "cosine_sim": 0.997,
+      "node_a": "SintiezBridges34::Sintiez.GalerkinCurlMollifyBridge.mollifierRadiusENNReal_tendsto_zero",
+      "file_a": "GalerkinCurlMollifyBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.Coercive.Internal.CurlGraphMollify.tendsto_inv_succ",
+      "file_b": "Breakdown\\Cert\\CoerciveTestDensityCurlApproxBase.lean",
+      "shared_tokens": [
+        "Tendsto",
+        "atTop",
+        "comp",
+        "nhds",
+        "tendsto_add_atTop_nat",
+        "tendsto_inv_nat_nhds_zero"
+      ]
+    },
+    {
+      "cosine_sim": 0.9966,
+      "node_a": "SintiezBridges34::Sintiez.Float64TorusFarModeBridge.frozen_far_mode_pointwise",
+      "file_a": "Float64TorusFarModeBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CertReduction.Internal.frozen_second_pointwise",
+      "file_b": "Breakdown\\CellReduction\\FrozenIntegrand.lean",
+      "shared_tokens": [
+        "mul_le_mul_of_nonneg_left",
+        "mul_le_mul_of_nonneg_right"
+      ]
+    },
+    {
+      "cosine_sim": 0.9965,
+      "node_a": "SintiezBridges34::Sintiez.Float64TorusFarModeBridge.frozen_far_mode_pointwise",
+      "file_a": "Float64TorusFarModeBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.FracCellInternal.fin_bound",
+      "file_b": "Breakdown\\FracCell\\GivenProfileFarModeSplit.lean",
+      "shared_tokens": [
+        "mul_le_mul_of_nonneg_left",
+        "mul_le_mul_of_nonneg_right"
+      ]
+    },
+    {
+      "cosine_sim": 0.9959,
+      "node_a": "SintiezBridges34::Sintiez.PlanckVorticityMomentRepairBridge.momentCoefficients3D",
+      "file_a": "PlanckVorticityMomentRepairBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CellCert.CellAnalysis.RadialProjBoundInternal.sol",
+      "file_b": "Breakdown\\FracCell\\RadialProjBound.lean",
+      "shared_tokens": [
+        "Matrix",
+        "mulVec"
+      ]
+    },
+    {
+      "cosine_sim": 0.9877,
+      "node_a": "SintiezBridges34::Sintiez.Float64TorusFarModeBridge.float64_cfl_step_remains_certified",
+      "file_a": "Float64TorusFarModeBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.Periodic.TorusOpNorm.Internal.bound_exponent_le",
+      "file_b": "Breakdown\\Frac\\TorusOpNorm.lean",
+      "shared_tokens": [
+        "mul_le_mul_of_nonneg_left",
+        "mul_le_mul_of_nonneg_right"
+      ]
+    },
+    {
+      "cosine_sim": 0.9877,
+      "node_a": "SintiezBridges34::Sintiez.Float64Bridge.float64_cfl_step_remains_certified",
+      "file_a": "Float64RoundingBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.Periodic.TorusOpNorm.Internal.bound_exponent_le",
+      "file_b": "Breakdown\\Frac\\TorusOpNorm.lean",
+      "shared_tokens": [
+        "mul_le_mul_of_nonneg_left",
+        "mul_le_mul_of_nonneg_right"
+      ]
+    },
+    {
+      "cosine_sim": 0.9829,
+      "node_a": "SintiezBridges34::Sintiez.ConformalLGNStretchingBridge.rpow_one_plus_half",
+      "file_a": "ConformalLGNStretchingBridge.lean",
+      "node_b": "NavierStokesAndEuler::NavierStokes.HeatTailHistoryLimits.mul_decay_power",
+      "file_b": "NavierStokes\\HeatTailHistoryLimits.lean",
+      "shared_tokens": [
+        "rpow_add",
+        "rpow_one",
+        "symm"
+      ]
+    },
+    {
+      "cosine_sim": 0.9678,
+      "node_a": "SintiezBridges34::Sintiez.Float64Bridge.float64_cfl_step_remains_certified",
+      "file_a": "Float64RoundingBridge.lean",
+      "node_b": "buckmaster-navier-stokes::Breakdown.CertReduction.Internal.frozen_second_pointwise",
+      "file_b": "Breakdown\\CellReduction\\FrozenIntegrand.lean",
+      "shared_tokens": [
+        "mul_le_mul_of_nonneg_left",
+        "mul_le_mul_of_nonneg_right"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "cluster_vii_61_70": {
+    "sympy_ir_taylor_expansion": "kappa*nu_0*omega**4/omega_0**2 + nu_0",
+    "sympy_d_nu_eff_dw2": "kappa*nu_0*(W2 + log(((W2 + omega_0**2)/omega_0**2)**(W2 + omega_0**2)))/(W2 + omega_0**2)",
+    "holographic_kss_ratio_min": 1.0,
+    "holographic_kss_ratio_core_max": 23.6,
+    "wald_horizon_volume_classical": 248.0502,
+    "wald_horizon_volume_renormalized": 274.574
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "cavity_grid": "41x41",
+  "reynolds_number": 10000,
+  "molecular_nu": 0.0002,
+  "max_conformal_phi_sq": 1.4689011898018003,
+  "mean_conformal_added_viscosity": 2.3611603865451568e-06,
+  "mean_upwind_numerical_viscosity": 6.331989570916478e-05,
+  "physical_to_numerical_viscosity_ratio": 0.03728939159012872,
+  "all_finite": true
+}

@@ -1,0 +1,61 @@
+{
+  "graph_stats": {
+    "total_nodes": 70707,
+    "directed_edges": 426522,
+    "unique_structural_classes": 8385,
+    "structural_compression_ratio": 8.43
+  },
+  "anonymized_topology_classification_accuracy": 0.775,
+  "top_10_missing_bridge_candidates": [
+    {
+      "regularity_node": "NavierStokesMathlib::Vec3",
+      "blowup_node": "NavierStokesAndEuler::fderiv",
+      "adamic_adar_score": 14.7499
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Vec3",
+      "blowup_node": "buckmaster-navier-stokes::ext",
+      "adamic_adar_score": 9.8657
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::EinsteinPlanckConstants",
+      "blowup_node": "NavierStokesAndEuler::alpha",
+      "adamic_adar_score": 8.5958
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::LQCParameters",
+      "blowup_node": "NavierStokesAndEuler::theta",
+      "adamic_adar_score": 5.3006
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Vec3",
+      "blowup_node": "buckmaster-navier-stokes::phaseAngle",
+      "adamic_adar_score": 5.1327
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Vec3",
+      "blowup_node": "NavierStokesAndEuler::kappa",
+      "adamic_adar_score": 4.7588
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Lattice3",
+      "blowup_node": "buckmaster-navier-stokes::ext",
+      "adamic_adar_score": 4.6558
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Vec3",
+      "blowup_node": "buckmaster-navier-stokes::eval",
+      "adamic_adar_score": 4.4549
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Vec3",
+      "blowup_node": "NavierStokesAndEuler::eval",
+      "adamic_adar_score": 4.4549
+    },
+    {
+      "regularity_node": "NavierStokesMathlib::Mode3",
+      "blowup_node": "buckmaster-navier-stokes::phaseAngle",
+      "adamic_adar_score": 4.4113
+    }
+  ]
+}

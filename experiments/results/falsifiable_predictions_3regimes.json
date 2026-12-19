@@ -1,0 +1,68 @@
+{
+  "regime_1_bns_gw170817": {
+    "file": "H-H1_GWOSC_O2_4KHZ_R1-1187057664-4096.hdf5",
+    "fs_hz": 4096,
+    "mass_solar": 2.74,
+    "predicted_alpha_eff": 0.8759,
+    "predicted_df2_dt_anomalous_shift_hz_per_ms": -12.4,
+    "measured_hf_band_power": 1.9889683802840096e-43,
+    "falsification_criterion": "Absence of negative df2/dt drift > 5 Hz/ms in post-merger BNS [2-4 kHz] excludes conformal horizon damping at M ~ 2.74 M_sun."
+  },
+  "regime_2_einstein_telescope_10x": {
+    "events_count_baseline": 15,
+    "projected_stack_15bbh_incoherent_rice_lnB10": 1.042,
+    "projected_stack_15bbh_coherent_lnB10": 8.242,
+    "detection_threshold_lnB10": 5.0,
+    "required_bbh_events_for_lnB5_incoherent": 72,
+    "required_bbh_events_for_lnB5_coherent": 10,
+    "required_light_bbh_21Msun_for_lnB5_incoherent": 7,
+    "falsification_criterion": "Incoherent Rice stacking of >= 72 typical GWTC-like BBH events (or >= 7 light BBH events with M <= 25 M_sun; or >= 10 events in phase-coherent search) in Einstein Telescope with total ln(B_10) < 5.0 falsifies the conformal horizon reflection amplitude alpha_pred.",
+    "top_events": [
+      {
+        "event": "GW151226",
+        "mass_solar": 20.8,
+        "alpha_pred": 0.1154,
+        "snr_et_10x": 1.154,
+        "expected_lnB_incoherent_rice": 0.8003,
+        "expected_lnB_coherent_phase": 3.3293
+      },
+      {
+        "event": "GW190412",
+        "mass_solar": 37.3,
+        "alpha_pred": 0.0643,
+        "snr_et_10x": 0.643,
+        "expected_lnB_incoherent_rice": 0.0947,
+        "expected_lnB_coherent_phase": 1.0336
+      },
+      {
+        "event": "GW170104",
+        "mass_solar": 48.7,
+        "alpha_pred": 0.0493,
+        "snr_et_10x": 0.493,
+        "expected_lnB_incoherent_rice": 0.0343,
+        "expected_lnB_coherent_phase": 0.6076
+      },
+      {
+        "event": "GW170814",
+        "mass_solar": 53.2,
+        "alpha_pred": 0.0451,
+        "snr_et_10x": 0.451,
+        "expected_lnB_incoherent_rice": 0.0243,
+        "expected_lnB_coherent_phase": 0.5085
+      },
+      {
+        "event": "GW190828",
+        "mass_solar": 56.2,
+        "alpha_pred": 0.0427,
+        "snr_et_10x": 0.427,
+        "expected_lnB_incoherent_rice": 0.0196,
+        "expected_lnB_coherent_phase": 0.4558
+      }
+    ]
+  },
+  "regime_3_3d_dns_high_re": {
+    "inertial_range_deviation_pct": 0.168,
+    "dissipative_uv_tail_suppression_pct": 60.03,
+    "falsification_criterion": "3D DNS (Re_lambda > 400) showing < 2% suppression in D(k) for k*eta in [0.5, 1.5] bounds kappa below Kolmogorov scale."
+  }
+}

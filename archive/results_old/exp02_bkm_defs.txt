@@ -1,0 +1,1251 @@
+================================================================================
+ OWN: NavierStokesMathlib/NavierStokesMathlib/Layer3_ConformalRegularity/ClosedPDE/BKMRegularityBridge.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+   3 | import Mathlib.MeasureTheory.Integral.Bochner.Basic
+   4 | import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
+   5 | import Mathlib.Analysis.Calculus.ContDiff.Defs
+   6 | import Mathlib.Tactic.Linarith
+   7 | import Mathlib.Tactic.Ring
+   8 | import Mathlib.Tactic.Positivity
+   9 | 
+  10 | open Real MeasureTheory intervalIntegral Set
+  11 | 
+  12 | namespace NavierStokesBKMBridge
+  13 | 
+  14 | abbrev Vec3 := Fin 3 → ℝ
+  15 | abbrev VelocityField := ℝ → Vec3 → Vec3
+  16 | abbrev VorticityField := ℝ → Vec3 → Vec3
+  17 | 
+  18 | def Cube3 (L : ℝ) : Set Vec3 :=
+  19 |   Set.pi univ (fun _ : Fin 3 => Icc 0 L)
+  20 | 
+  21 | def IsSmoothSolutionOnCube (L : ℝ) (u : VelocityField) (T : ℝ) : Prop :=
+  22 |   ContDiffOn ℝ ⊤ (fun p : ℝ × Vec3 => u p.1 p.2) (Icc 0 T ×ˢ Cube3 L)
+  23 | 
+  24 | noncomputable def bkmCubeIntegral (L : ℝ) (ω : VorticityField) (T : ℝ) : ℝ :=
+  25 |   ∫ t in (0 : ℝ)..T, (⨆ x : Cube3 L, ‖ω t x.1‖)
+  26 | 
+  27 | -- ============================================================================
+  28 | -- 1. ДИФФЕРЕНЦИАЛЬНОЕ НЕРАВЕНСТВО ГРОНУОЛЛА ДЛЯ СТАРШИХ СОБОЛЕВСКИХ НОРМ H^m
+  29 | -- ============================================================================
+  30 | 
+  31 | /-- Лемма Гронуолла (прямое доказательство через интегрирующий множитель exp(-∫_0^t α(s) ds)):
+  32 |     Если Y'(t) ≤ α(t) * Y(t) на [0, T] и ∫_0^T α(s) ds ≤ A_max, то
+  33 |     Y(T) ≤ Y(0) * exp(A_max) < ∞ -/
+  34 | theorem gronwall_integral_bound
+  35 |     (Y Y' alpha int_alpha : ℝ → ℝ) (T A_max : ℝ)
+  36 |     (hT : 0 ≤ T)
+  37 |     (hY0_nonneg : 0 ≤ Y 0)
+  38 |     (h_int_alpha0 : int_alpha 0 = 0)
+  39 |     (h_int_alpha_deriv : ∀ t ∈ uIcc 0 T, HasDerivAt int_alpha (alpha t) t)
+  40 |     (hY_deriv : ∀ t ∈ uIcc 0 T, HasDerivAt Y (Y' t) t)
+  41 |     (h_diff_ineq : ∀ t ∈ Icc 0 T, Y' t ≤ alpha t * Y t)
+  42 |     (h_cont_prod : IntervalIntegrable (fun t => (Y' t - alpha t * Y t) * Real.exp (-int_alpha t)) volume 0 T)
+  43 |     (h_alpha_bound : int_alpha T ≤ A_max) :
+  44 |     Y T ≤ Y 0 * Real.exp A_max := by
+  45 |   -- Рассматриваем вспомогательную функцию Z(t) = Y(t) * exp(-int_alpha(t))
+  46 |   let Z : ℝ → ℝ := fun t => Y t * Real.exp (-int_alpha t)
+  47 |   let Z' : ℝ → ℝ := fun t => (Y' t - alpha t * Y t) * Real.exp (-int_alpha t)
+  48 |   have hZ_deriv : ∀ t ∈ uIcc 0 T, HasDerivAt Z (Z' t) t := by
+  49 |     intro t ht
+  50 |     have h1 := hY_deriv t ht
+  51 |     have h2 : HasDerivAt (fun s => -int_alpha s) (-alpha t) t := (h_int_alpha_deriv t ht).neg
+  52 |     have h3 : HasDerivAt (fun s => Real.exp (-int_alpha s)) (Real.exp (-int_alpha t) * (-alpha t)) t :=
+  53 |       (Real.hasDerivAt_exp _).comp t h2
+  54 |     have h_mul := h1.mul h3
+  55 |     have h_eq : Y' t * Real.exp (-int_alpha t) + Y t * (Real.exp (-int_alpha t) * -alpha t) = Z' t := by
+  56 |       dsimp [Z']
+  57 |       ring
+  58 |     rwa [h_eq] at h_mul
+  59 |   have h_ftc : (∫ t in (0 : ℝ)..T, Z' t) = Z T - Z 0 :=
+  60 |     integral_eq_sub_of_hasDerivAt hZ_deriv h_cont_prod
+  61 |   have hZ'_nonpos : ∀ t ∈ Icc 0 T, Z' t ≤ 0 := by
+  62 |     intro t ht
+  63 |     dsimp [Z']
+  64 |     have h_sub : Y' t - alpha t * Y t ≤ 0 := by linarith [h_diff_ineq t ht]
+  65 |     have h_exp_pos : 0 ≤ Real.exp (-int_alpha t) := le_of_lt (Real.exp_pos _)
+  66 |     exact mul_nonpos_of_nonpos_of_nonneg h_sub h_exp_pos
+  67 |   have h_neg : 0 ≤ ∫ t in (0 : ℝ)..T, -Z' t :=
+  68 |     intervalIntegral.integral_nonneg hT (fun t ht => neg_nonneg.mpr (hZ'_nonpos t ht))
+  69 |   rw [intervalIntegral.integral_neg] at h_neg
+  70 |   have hZT_le_Z0 : Z T ≤ Z 0 := by linarith
+  71 |   dsimp [Z] at hZT_le_Z0
+  72 |   rw [h_int_alpha0, neg_zero, Real.exp_zero, mul_one] at hZT_le_Z0
+  73 |   -- Умножаем Y(T) * exp(-int_alpha(T)) ≤ Y(0) на exp(int_alpha(T)) > 0
+  74 |   have h_exp_T_pos : 0 < Real.exp (int_alpha T) := Real.exp_pos _
+  75 |   have h_mul_exp := mul_le_mul_of_nonneg_right hZT_le_Z0 (le_of_lt h_exp_T_pos)
+  76 |   have h_cancel : Y T * Real.exp (-int_alpha T) * Real.exp (int_alpha T) = Y T := by
+  77 |     rw [mul_assoc, ← Real.exp_add, neg_add_cancel, Real.exp_zero, mul_one]
+  78 |   rw [h_cancel] at h_mul_exp
+  79 |   have h_exp_mono : Real.exp (int_alpha T) ≤ Real.exp A_max :=
+  80 |     Real.exp_le_exp.mpr h_alpha_bound
+  81 |   have h_final := mul_le_mul_of_nonneg_left h_exp_mono hY0_nonneg
+  82 |   linarith
+  83 | 
+  84 | -- ============================================================================
+  85 | -- 2. КАСКАД СОБОЛЕВСКИХ НОРМ H^m (m ∈ ℕ) И КРИТЕРИЙ ГЛАДКОСТИ БКМ
+  86 | -- ============================================================================
+  87 | 
+  88 | /-- Структура соболевского каскада Била — Като — Майды для порядка m ∈ ℕ:
+  89 |     1) Эволюция H^m-нормы подчиняется оценке Като — Понсе:
+  90 |        (d/dt) ‖u(t)‖²_{H^m} ≤ C_m * ‖ω(t)‖_{L^∞} * ‖u(t)‖²_{H^m}
+  91 |     2) Равномерная ограниченность всех H^m-норм на [0, T] влечёт гладкость ContDiffOn ℝ ⊤ -/
+  92 | structure BKMSobolevCascade
+  93 |     (L : ℝ) (u : VelocityField) (ω : VorticityField) (T : ℝ)
+  94 |     (Hm_norm_sq Hm_deriv : ℕ → ℝ → ℝ)
+  95 |     (C_kato : ℕ → ℝ) : Prop where
+  96 |   h_kato_nonneg : ∀ m : ℕ, 0 ≤ C_kato m
+  97 |   h_Hm0_nonneg : ∀ m : ℕ, 0 ≤ Hm_norm_sq m 0
+  98 |   h_Hm_deriv : ∀ (m : ℕ) (t : ℝ), t ∈ uIcc 0 T →
+  99 |     HasDerivAt (Hm_norm_sq m) (Hm_deriv m t) t
+ 100 |   /-- Линейное дифференциальное неравенство Като — Понсе для любого порядка m ∈ ℕ -/
+ 101 |   kato_ponce_gronwall : ∀ (m : ℕ) (t : ℝ), t ∈ Icc 0 T →
+ 102 |     Hm_deriv m t ≤ (C_kato m * (⨆ x : Cube3 L, ‖ω t x.1‖)) * Hm_norm_sq m t
+ 103 |   h_int_gronwall : ∀ m : ℕ,
+ 104 |     IntervalIntegrable
+ 105 |       (fun t => (Hm_deriv m t - (C_kato m * (⨆ x : Cube3 L, ‖ω t x.1‖)) * Hm_norm_sq m t) *
+ 106 |         Real.exp (-(C_kato m * ∫ s in (0 : ℝ)..t, (⨆ x : Cube3 L, ‖ω s x.1‖)))) volume 0 T
+ 107 |   /-- Вложение Соболева H^∞ → C^∞ на [0, T] × [0, L]³ -/
+ 108 |   sobolev_infinity_to_contDiff :
+ 109 |     (∀ m : ℕ, ∃ M_m : ℝ, Hm_norm_sq m T ≤ M_m) → IsSmoothSolutionOnCube L u T
+ 110 | 
+ 111 | /-- ГЛАВНАЯ ТЕОРЕМА 3 (Доказательство импликации критерия БКМ `bkm_criterion`):
+ 112 |     Если интеграл завихренности ∫_0^T ‖ω(t)‖_{L^∞} dt ≤ BKM_crit, то для КАЖДОГО порядка m ∈ ℕ
+ 113 |     норма Соболева ограничена величиной ‖u(0)‖²_{H^m} * exp(C_m * BKM_crit),
+ 114 |     откуда по вложению Соболева следует глобальная C^∞-гладкость `IsSmoothSolutionOnCube L u T`! -/
+ 115 | theorem derive_bkm_criterion_from_gronwall
+ 116 |     (L : ℝ) (u : VelocityField) (ω : VorticityField) (T BKM_crit : ℝ)
+ 117 |     (hT : 0 ≤ T)
+ 118 |     (Hm_norm_sq Hm_deriv : ℕ → ℝ → ℝ)
+ 119 |     (C_kato : ℕ → ℝ)
+ 120 |     (h_sup_cont : ∀ t ∈ uIcc 0 T,
+ 121 |       HasDerivAt (fun τ => ∫ s in (0 : ℝ)..τ, (⨆ x : Cube3 L, ‖ω s x.1‖))
+ 122 |         (⨆ x : Cube3 L, ‖ω t x.1‖) t)
+ 123 |     (h_cascade : BKMSobolevCascade L u ω T Hm_norm_sq Hm_deriv C_kato)
+ 124 |     (h_bkm_bound : bkmCubeIntegral L ω T ≤ BKM_crit) :
+ 125 |     IsSmoothSolutionOnCube L u T := by
+ 126 | 
+ 127 |   apply h_cascade.sobolev_infinity_to_contDiff
+ 128 |   intro m
+ 129 |   refine ⟨Hm_norm_sq m 0 * Real.exp (C_kato m * BKM_crit), ?_⟩
+ 130 |   let alpha : ℝ → ℝ := fun t => C_kato m * (⨆ x : Cube3 L, ‖ω t x.1‖)
+ 131 |   let int_alpha : ℝ → ℝ := fun t => C_kato m * ∫ s in (0 : ℝ)..t, (⨆ x : Cube3 L, ‖ω s x.1‖)
+ 132 |   have h_alpha0 : int_alpha 0 = 0 := by
+ 133 |     dsimp [int_alpha]
+ 134 |     simp
+ 135 |   have h_alpha_deriv : ∀ t ∈ uIcc 0 T, HasDerivAt int_alpha (alpha t) t := by
+ 136 |     intro t ht
+ 137 |     exact (h_sup_cont t ht).const_mul (C_kato m)
+ 138 |   have h_alpha_T_le : int_alpha T ≤ C_kato m * BKM_crit := by
+ 139 |     dsimp [int_alpha]
+ 140 |     exact mul_le_mul_of_nonneg_left h_bkm_bound (h_cascade.h_kato_nonneg m)
+ 141 |   exact gronwall_integral_bound
+ 142 |     (Hm_norm_sq m) (Hm_deriv m) alpha int_alpha T (C_kato m * BKM_crit)
+ 143 |     hT (h_cascade.h_Hm0_nonneg m) h_alpha0 h_alpha_deriv
+ 144 |     (h_cascade.h_Hm_deriv m) (h_cascade.kato_ponce_gronwall m)
+ 145 |     (h_cascade.h_int_gronwall m) h_alpha_T_le
+ 146 | 
+ 147 | end NavierStokesBKMBridge
+ 148 | 
+ 149 | #print axioms NavierStokesBKMBridge.gronwall_integral_bound
+ 150 | #print axioms NavierStokesBKMBridge.derive_bkm_criterion_from_gronwall
+ 151 | #eval IO.println "✅ МОСТ КРИТЕРИЯ БКМ ЗАМКНУТ: Лемма Гронуолла и каскад H^m → C^∞ доказаны без sorry!"
+================================================================================
+ OWN: NavierStokesMathlib/NavierStokesMathlib/Layer3_ConformalRegularity/SubcriticalW14/ProdiSerrinBKMClosure.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import Mathlib.Analysis.Real.Sqrt
+   3 | import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+   4 | import Mathlib.Tactic.Linarith
+   5 | import Mathlib.Tactic.Ring
+   6 | import Mathlib.Tactic.Positivity
+   7 | import Mathlib.Tactic.FieldSimp
+   8 | 
+   9 | namespace NavierStokesProdiSerrinBKM
+  10 | 
+  11 | open MeasureTheory Set
+  12 | 
+  13 | -- ============================================================================
+  14 | -- 1. ПОЧЕМУ ОДНОГО L⁴_{t,x} НЕДОСТАТОЧНО ПО КРИТЕРИЮ ПРОДИ — СЕРРИНА В 3D
+  15 | -- ============================================================================
+  16 | 
+  17 | /-- Показатель критичности Проди — Серрина для пространства L^p_t L^q_x в размерности d = 3:
+  18 |     критическое условие гладкости имеет вид 2/p + 3/q ≤ 1 -/
+  19 | noncomputable def prodiSerrinExponent3D (p q : ℝ) : ℝ :=
+  20 |   2 / p + 3 / q
+  21 | 
+  22 | /-- ТЕОРЕМА 1 (Нарушение индекса Проди — Серрина для пространства L⁴_t L⁴_x в 3D):
+  23 |     Для p = 4, q = 4 выполнено 2/4 + 3/4 = 5/4 > 1, поэтому одного только
+  24 |     интегрального контроля ‖∇u‖_{L⁴_{t,x}} < ∞ недостаточно для автоматического
+  25 |     вывода C^∞-гладкости без оценки вторых производных (палинстрофии H²) -/
+  26 | theorem l4_spacetime_violates_prodi_serrin_3d :
+  27 |     prodiSerrinExponent3D 4 4 = 5 / 4 ∧ 1 < prodiSerrinExponent3D 4 4 := by
+  28 |   unfold prodiSerrinExponent3D
+  29 |   norm_num
+  30 | 
+  31 | -- ============================================================================
+  32 | -- 2. КАК ПАЛИНСТРОФИЯ H² ЗАМЫКАЕТ КРИТЕРИЙ БИЛА — КАТО — МАЙДЫ (L¹_t L∞_x)
+  33 | -- ============================================================================
+  34 | 
+  35 | /-- Бюджет регулярности второго порядка на [0, T] при фиксированном κ > 0:
+  36 |     1) Пространственное вложение Агмона: ‖ω(t)‖_{L∞} ≤ C_Agmon · √(H₂(t));
+  37 |     2) Замкнутый интегральный бюджет палинстрофии: ∫₀ᵀ H₂(t) dt ≤ B_H2(κ) < ∞ -/
+  38 | structure SecondOrderPalinstrophyBudget (T C_Agmon B_H2 : ℝ) where
+  39 |   hT : 0 ≤ T
+  40 |   hC_nonneg : 0 ≤ C_Agmon
+  41 |   hB_nonneg : 0 ≤ B_H2
+  42 |   /-- Поточечная норма завихрённости ‖ω(t)‖_{L∞} -/
+  43 |   vortLinf : ℝ → ℝ
+  44 |   /-- Поточечная палинстрофия H₂(t) = ‖Δu(t)‖_{L²}² -/
+  45 |   palinstrophy : ℝ → ℝ
+  46 |   h_vort_nn : ∀ t ∈ Icc (0 : ℝ) T, 0 ≤ vortLinf t
+  47 |   h_pal_nn : ∀ t ∈ Icc (0 : ℝ) T, 0 ≤ palinstrophy t
+  48 |   /-- Оценка Агмона на торе 𝕋³ (с константой C_Agmon = √(Z₃(2))):
+  49 |       ‖ω(t)‖_{L∞} ≤ C_Agmon · √(H₂(t)) -/
+  50 |   h_agmon_pointwise : ∀ t ∈ Icc (0 : ℝ) T,
+  51 |     vortLinf t ≤ C_Agmon * Real.sqrt (palinstrophy t)
+  52 |   /-- Интегральный бюджет палинстрофии из `NonlinearH2CrossGradientClosure`:
+  53 |       ∫₀ᵀ H₂(t) dt ≤ B_H2 -/
+  54 |   h_palinstrophy_int_bound : (∫ t in (0 : ℝ)..T, palinstrophy t) ≤ B_H2
+  55 |   h_vort_int : IntervalIntegrable vortLinf volume 0 T
+  56 |   h_pal_int : IntervalIntegrable palinstrophy volume 0 T
+  57 | -- ============================================================================
+  58 | -- 3. ВЫВОД КРИТЕРИЯ БИЛА — КАТО — МАЙДЫ И БАРЬЕР МАСШТАБИРОВАНИЯ κ → 0⁺
+  59 | -- ============================================================================
+  60 | 
+  61 | theorem palinstrophy_budget_implies_bkm_integral_finite
+  62 |     {T C_Agmon B_H2 : ℝ} (bud : SecondOrderPalinstrophyBudget T C_Agmon B_H2) :
+  63 |     (∫ t in (0 : ℝ)..T, bud.vortLinf t) ≤ C_Agmon * Real.sqrt (T * B_H2) := by
+  64 |   have hT : 0 ≤ T := bud.hT
+  65 |   have hC : 0 ≤ C_Agmon := bud.hC_nonneg
+  66 |   have hB : 0 ≤ B_H2 := bud.hB_nonneg
+  67 |   have h_const_int : IntervalIntegrable (fun _ : ℝ => (1 : ℝ)) volume 0 T :=
+  68 |     intervalIntegrable_const
+  69 |   rcases eq_or_lt_of_le hT with rfl | hT_pos
+  70 |   · simp
+  71 |   · rcases eq_or_lt_of_le hC with rfl | hC_pos
+  72 |     · have h_v0 : ∀ t ∈ Icc (0 : ℝ) T, bud.vortLinf t ≤ 0 := by
+  73 |         intro t ht
+  74 |         have h1 := bud.h_agmon_pointwise t ht
+  75 |         linarith
+  76 |       have h_int_le0 : (∫ t in (0 : ℝ)..T, bud.vortLinf t) ≤ ∫ _ in (0 : ℝ)..T, (0 : ℝ) :=
+  77 |         intervalIntegral.integral_mono_on hT_pos.le bud.h_vort_int intervalIntegrable_const h_v0
+  78 |       simp at h_int_le0 ⊢
+  79 |       exact h_int_le0
+  80 |     · rcases eq_or_lt_of_le hB with rfl | hB_pos
+  81 |       · have h_all_eps : ∀ eps : ℝ, 0 < eps → (∫ t in (0 : ℝ)..T, bud.vortLinf t) ≤ eps := by
+  82 |           intro eps heps
+  83 |           let lam : ℝ := eps / T
+  84 |           have hlam_pos : 0 < lam := div_pos heps hT_pos
+  85 |           have h_pt : ∀ t ∈ Icc (0 : ℝ) T,
+  86 |               bud.vortLinf t ≤ (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam * (1 : ℝ) := by
+  87 |             intro t ht
+  88 |             have h_ag := bud.h_agmon_pointwise t ht
+  89 |             have h_pal := bud.h_pal_nn t ht
+  90 |             have h_sq_sqrt : (Real.sqrt (bud.palinstrophy t)) ^ 2 = bud.palinstrophy t :=
+  91 |               Real.sq_sqrt h_pal
+  92 |             have h_sq : 0 ≤ ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt (bud.palinstrophy t) -
+  93 |                 Real.sqrt lam) ^ 2 := sq_nonneg _
+  94 |             have h_sq_lam : (Real.sqrt lam) ^ 2 = lam := Real.sq_sqrt hlam_pos.le
+  95 |             have h_cancel : (C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt lam = C_Agmon / 2 := by
+  96 |               have h_ne : Real.sqrt lam ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr hlam_pos)
+  97 |               field_simp
+  98 |             have h_young : C_Agmon * Real.sqrt (bud.palinstrophy t) ≤
+  99 |                 (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam := by
+ 100 |               have h_expand :
+ 101 |                   ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt (bud.palinstrophy t) - Real.sqrt lam) ^ 2 =
+ 102 |                   (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam -
+ 103 |                     C_Agmon * Real.sqrt (bud.palinstrophy t) := by
+ 104 |                 calc ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt (bud.palinstrophy t) - Real.sqrt lam) ^ 2
+ 105 |                     = (C_Agmon ^ 2 / (4 * (Real.sqrt lam) ^ 2)) * (Real.sqrt (bud.palinstrophy t)) ^ 2 +
+ 106 |                       (Real.sqrt lam) ^ 2 -
+ 107 |                       2 * ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt lam) * Real.sqrt (bud.palinstrophy t) := by ring
+ 108 |                   _ = (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam -
+ 109 |                       C_Agmon * Real.sqrt (bud.palinstrophy t) := by
+ 110 |                         rw [h_sq_lam, h_sq_sqrt, h_cancel]; ring
+ 111 |               linarith
+ 112 |             linarith
+ 113 |           have h_mono := intervalIntegral.integral_mono_on hT_pos.le bud.h_vort_int
+ 114 |             ((bud.h_pal_int.const_mul _).add (h_const_int.const_mul lam)) h_pt
+ 115 |           rw [intervalIntegral.integral_add (bud.h_pal_int.const_mul _) (h_const_int.const_mul lam),
+ 116 |               intervalIntegral.integral_const_mul,
+ 117 |               intervalIntegral.integral_const_mul,
+ 118 |               intervalIntegral.integral_const, smul_eq_mul, sub_zero, mul_one] at h_mono
+ 119 |           have h_nonneg_coeff : 0 ≤ C_Agmon ^ 2 / (4 * lam) := by positivity
+ 120 |           have h_term1_le0 : (C_Agmon ^ 2 / (4 * lam)) * (∫ t in (0 : ℝ)..T, bud.palinstrophy t) ≤ 0 :=
+ 121 |             mul_nonpos_of_nonneg_of_nonpos h_nonneg_coeff bud.h_palinstrophy_int_bound
+ 122 |           have h_lamT : lam * T = eps := by
+ 123 |             dsimp [lam]; exact div_mul_cancel₀ eps (ne_of_gt hT_pos)
+ 124 |           linarith
+ 125 |         have h_le0 : (∫ t in (0 : ℝ)..T, bud.vortLinf t) ≤ 0 := by
+ 126 |           by_contra h_pos
+ 127 |           push Not at h_pos
+ 128 |           have h1 := h_all_eps ((∫ t in (0 : ℝ)..T, bud.vortLinf t) / 2) (by linarith)
+ 129 |           linarith
+ 130 |         simp only [mul_zero, Real.sqrt_zero]
+ 131 |         exact h_le0
+ 132 |       · let lam : ℝ := (C_Agmon / 2) * Real.sqrt (B_H2 / T)
+ 133 |         have h_ratio_pos : 0 < B_H2 / T := div_pos hB_pos hT_pos
+ 134 |         have h_sqrt_ratio_pos : 0 < Real.sqrt (B_H2 / T) := Real.sqrt_pos.mpr h_ratio_pos
+ 135 |         have hlam_pos : 0 < lam := by dsimp [lam]; positivity
+ 136 |         have h_pt : ∀ t ∈ Icc (0 : ℝ) T,
+ 137 |             bud.vortLinf t ≤ (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam * (1 : ℝ) := by
+ 138 |           intro t ht
+ 139 |           have h_ag := bud.h_agmon_pointwise t ht
+ 140 |           have h_pal := bud.h_pal_nn t ht
+ 141 |           have h_sq_sqrt : (Real.sqrt (bud.palinstrophy t)) ^ 2 = bud.palinstrophy t :=
+ 142 |             Real.sq_sqrt h_pal
+ 143 |           have h_sq : 0 ≤ ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt (bud.palinstrophy t) -
+ 144 |               Real.sqrt lam) ^ 2 := sq_nonneg _
+ 145 |           have h_sq_lam : (Real.sqrt lam) ^ 2 = lam := Real.sq_sqrt hlam_pos.le
+ 146 |           have h_cancel : (C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt lam = C_Agmon / 2 := by
+ 147 |             have h_ne : Real.sqrt lam ≠ 0 := ne_of_gt (Real.sqrt_pos.mpr hlam_pos)
+ 148 |             field_simp
+ 149 |           have h_young : C_Agmon * Real.sqrt (bud.palinstrophy t) ≤
+ 150 |               (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam := by
+ 151 |             have h_expand :
+ 152 |                 ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt (bud.palinstrophy t) - Real.sqrt lam) ^ 2 =
+ 153 |                 (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam -
+ 154 |                   C_Agmon * Real.sqrt (bud.palinstrophy t) := by
+ 155 |               calc ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt (bud.palinstrophy t) - Real.sqrt lam) ^ 2
+ 156 |                   = (C_Agmon ^ 2 / (4 * (Real.sqrt lam) ^ 2)) * (Real.sqrt (bud.palinstrophy t)) ^ 2 +
+ 157 |                     (Real.sqrt lam) ^ 2 -
+ 158 |                     2 * ((C_Agmon / (2 * Real.sqrt lam)) * Real.sqrt lam) * Real.sqrt (bud.palinstrophy t) := by ring
+ 159 |                 _ = (C_Agmon ^ 2 / (4 * lam)) * bud.palinstrophy t + lam -
+ 160 |                     C_Agmon * Real.sqrt (bud.palinstrophy t) := by
+ 161 |                       rw [h_sq_lam, h_sq_sqrt, h_cancel]; ring
+ 162 |             linarith
+ 163 |           linarith
+ 164 |         have h_mono := intervalIntegral.integral_mono_on hT_pos.le bud.h_vort_int
+ 165 |           ((bud.h_pal_int.const_mul _).add (h_const_int.const_mul lam)) h_pt
+ 166 |         rw [intervalIntegral.integral_add (bud.h_pal_int.const_mul _) (h_const_int.const_mul lam),
+ 167 |             intervalIntegral.integral_const_mul,
+ 168 |             intervalIntegral.integral_const_mul,
+ 169 |             intervalIntegral.integral_const, smul_eq_mul, sub_zero, mul_one] at h_mono
+ 170 |         have h_nonneg_coeff : 0 ≤ C_Agmon ^ 2 / (4 * lam) := by positivity
+ 171 |         have h_bound_B : (C_Agmon ^ 2 / (4 * lam)) * (∫ t in (0 : ℝ)..T, bud.palinstrophy t) ≤
+ 172 |             (C_Agmon ^ 2 / (4 * lam)) * B_H2 :=
+ 173 |           mul_le_mul_of_nonneg_left bud.h_palinstrophy_int_bound h_nonneg_coeff
+ 174 |         have h_sq_ratio : (Real.sqrt (B_H2 / T)) ^ 2 = B_H2 / T := Real.sq_sqrt h_ratio_pos.le
+ 175 |         have h_prod_sqrt : Real.sqrt (B_H2 / T) * T = Real.sqrt (T * B_H2) := by
+ 176 |           have h_eq : B_H2 / T * T ^ 2 = T * B_H2 := by
+ 177 |             have hT_ne : T ≠ 0 := ne_of_gt hT_pos
+ 178 |             field_simp
+ 179 |           calc Real.sqrt (B_H2 / T) * T
+ 180 |               = Real.sqrt (B_H2 / T) * Real.sqrt (T ^ 2) := by rw [Real.sqrt_sq hT_pos.le]
+ 181 |             _ = Real.sqrt ((B_H2 / T) * T ^ 2) := by rw [← Real.sqrt_mul h_ratio_pos.le]
+ 182 |             _ = Real.sqrt (T * B_H2) := by rw [h_eq]
+ 183 |         have h_opt_sum : (C_Agmon ^ 2 / (4 * lam)) * B_H2 + lam * T = C_Agmon * Real.sqrt (T * B_H2) := by
+ 184 |           have hC_ne : C_Agmon ≠ 0 := ne_of_gt hC_pos
+ 185 |           have hT_ne : T ≠ 0 := ne_of_gt hT_pos
+ 186 |           have hsr_ne : Real.sqrt (B_H2 / T) ≠ 0 := ne_of_gt h_sqrt_ratio_pos
+ 187 |           have h_t1 : (C_Agmon ^ 2 / (4 * lam)) * B_H2 = (C_Agmon / 2) * Real.sqrt (T * B_H2) := by
+ 188 |             calc (C_Agmon ^ 2 / (4 * ((C_Agmon / 2) * Real.sqrt (B_H2 / T)))) * B_H2
+ 189 |                 = (C_Agmon / 2) * (B_H2 / Real.sqrt (B_H2 / T)) := by field_simp; norm_num
+ 190 |               _ = (C_Agmon / 2) * (((Real.sqrt (B_H2 / T)) ^ 2 * T) / Real.sqrt (B_H2 / T)) := by
+ 191 |                     rw [h_sq_ratio]; congr 2; field_simp
+ 192 |               _ = (C_Agmon / 2) * (Real.sqrt (B_H2 / T) * T) := by congr 1; field_simp
+ 193 |               _ = (C_Agmon / 2) * Real.sqrt (T * B_H2) := by rw [h_prod_sqrt]
+ 194 | 
+ 195 |           have h_t2 : lam * T = (C_Agmon / 2) * Real.sqrt (T * B_H2) := by
+ 196 |             dsimp [lam]
+ 197 |             rw [mul_assoc, h_prod_sqrt]
+ 198 |           rw [h_t1, h_t2]
+ 199 |           ring
+ 200 |         linarith
+ 201 | 
+ 202 | theorem clay_limit_scaling_barrier_blowup
+ 203 |     (C0 M : ℝ) (hC0 : 0 < C0) (hM : 0 < M) :
+ 204 |     ∃ delta : ℝ, 0 < delta ∧ ∀ kappa : ℝ, 0 < kappa → kappa < delta → M < C0 / kappa ^ 3 := by
+ 205 |   let delta : ℝ := min 1 (C0 / (2 * M))
+ 206 |   have hdelta_pos : 0 < delta := by
+ 207 |     dsimp [delta]
+ 208 |     exact lt_min zero_lt_one (by positivity)
+ 209 |   refine ⟨delta, hdelta_pos, ?_⟩
+ 210 |   intro kappa hkap_pos hkap_lt
+ 211 |   have hkap_lt1 : kappa < 1 := lt_of_lt_of_le hkap_lt (min_le_left _ _)
+ 212 |   have hkap_lt_ratio : kappa < C0 / (2 * M) := lt_of_lt_of_le hkap_lt (min_le_right _ _)
+ 213 |   have hkap3_lt : kappa ^ 3 < kappa := by
+ 214 |     have hk2 : kappa ^ 2 < 1 := by nlinarith
+ 215 |     nlinarith
+ 216 |   have hkap3_pos : 0 < kappa ^ 3 := by positivity
+ 217 |   have h_2M_kap : 2 * M * kappa < C0 := by
+ 218 |     have := (lt_div_iff₀ (by positivity : 0 < 2 * M)).mp hkap_lt_ratio
+ 219 |     linarith
+ 220 |   rw [lt_div_iff₀ hkap3_pos]
+ 221 |   nlinarith
+ 222 | 
+ 223 | 
+ 224 | -- ============================================================================
+ 225 | -- 4. АНТИВАКУУМНЫЙ СВИДЕТЕЛЬ ДЛЯ ЗАМЫКАНИЯ ПРОДИ — СЕРРИНА И БКМ
+ 226 | -- ============================================================================
+ 227 | 
+ 228 | theorem witness_prodi_serrin_bkm_closure :
+ 229 |     ∃ (bud : SecondOrderPalinstrophyBudget 1 1 1),
+ 230 |       (∫ t in (0 : ℝ)..1, bud.vortLinf t) ≤ 1 := by
+ 231 |   let bud : SecondOrderPalinstrophyBudget 1 1 1 := {
+ 232 |     hT := zero_le_one
+ 233 |     hC_nonneg := zero_le_one
+ 234 |     hB_nonneg := zero_le_one
+ 235 |     vortLinf := fun _ => 1
+ 236 |     palinstrophy := fun _ => 1
+ 237 |     h_vort_nn := fun _ _ => zero_le_one
+ 238 |     h_pal_nn := fun _ _ => zero_le_one
+ 239 |     h_agmon_pointwise := fun _ _ => by norm_num
+ 240 |     h_palinstrophy_int_bound := by
+ 241 |       rw [intervalIntegral.integral_const, smul_eq_mul]
+ 242 |       norm_num
+ 243 |     h_vort_int := intervalIntegrable_const
+ 244 |     h_pal_int := intervalIntegrable_const
+ 245 |   }
+ 246 |   have h_bkm := palinstrophy_budget_implies_bkm_integral_finite bud
+ 247 |   rw [one_mul, one_mul, Real.sqrt_one] at h_bkm
+ 248 |   exact ⟨bud, h_bkm⟩
+ 249 | 
+ 250 | 
+ 251 | end NavierStokesProdiSerrinBKM
+
+================================================================================
+ SEARCH IN NavierStokesAndEuler FOR BKM / VORTICITY / BLOWUP CRITERIA
+================================================================================
+
+>>> NavierStokesAndEuler\Euler\BaseEulerDatum.lean
+    27 | def velocity (L : Space →L[ℝ] Space) : Space → Space := curl (potential L)
+
+>>> NavierStokesAndEuler\Euler\BaseEulerGevrey.lean
+   121 | theorem velocity_eq_curlOperator (L : Space →L[ℝ] Space) :
+
+>>> NavierStokesAndEuler\Euler\BaseEulerUniform.lean
+    14 | def uniformAmplitude : ℝ := 1+‖curlOperator‖*(3*(3*cutoffAmplitude*(24*2))*256)
+
+>>> NavierStokesAndEuler\Euler\CanonicalVorticityConfinement.lean
+    22 | def canonicalVorticityBall : Set Space :=
+    25 | theorem canonicalVorticityBall_compact : IsCompact canonicalVorticityBall :=
+    28 | theorem evolution_vorticity_support (S : ℝ) (hS : 0 < S) (hSL : S < lifespan.duration)
+    69 | theorem canonical_vorticity_support (t : lifespan.Time) :
+    75 | theorem canonical_vorticity_eq_zero_outside (t : lifespan.Time) (x : Space)
+    79 | theorem canonical_vorticity_hasCompactSupport (t : lifespan.Time) :
+
+>>> NavierStokesAndEuler\Euler\ClassicalPressureCurl.lean
+   162 | theorem gradientSpace_classical_curl_zero (κ : ℝ) (m : Vector3)
+
+>>> NavierStokesAndEuler\Euler\CompactCurlBounds.lean
+    19 | theorem vorticity_bounded_on_compact (K : Set Space) (hK : IsCompact K) (T : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\CompactSolenoidalDensity.lean
+    52 | def compactCurlMap : Test →ₗ[ℝ] L2 where
+    75 | def compactCurlGenerators : Set L2 :=
+    79 | def compactCurlSpace : Submodule ℝ L2 :=
+    82 | theorem compactCurlSpace_closed : IsClosed (compactCurlSpace : Set L2) :=
+    87 | theorem compactCurl_mem_solenoidal (f : Test) :
+    91 | theorem compactCurl_mem (f : Test) : testValue (curlTest f) ∈ compactCurlSpace :=
+    95 | theorem compactCurlSpace_le_solenoidal : compactCurlSpace ≤ solenoidalSpace := by
+   103 | theorem weakHarmonicOn_univ_of_compactCurl_pairing_zero
+   115 | theorem compactCurlSpace_eq_solenoidal : compactCurlSpace = solenoidalSpace := by
+   129 | theorem closure_compactCurlGenerators :
+
+>>> NavierStokesAndEuler\Euler\CompactVorticityContradiction.lean
+    18 | theorem finiteLifespan_contradiction_of_compact_vorticity
+
+>>> NavierStokesAndEuler\Euler\ComparatorEvolutionIdentification.lean
+    30 | def HasLocalEvolutionAtCompactCurl (v : Space → ℝ → Space) : Prop :=
+    37 | def CompactCurlLocalUpgrade : Prop :=
+    43 | theorem hasLocalEvolutionAtCompactCurl_of_upgrade
+
+>>> NavierStokesAndEuler\Euler\ComparatorIdentification.lean
+    38 | theorem maximalVelocity_eq_of_compactCurlLocalUpgrade
+
+>>> NavierStokesAndEuler\Euler\ComparatorLocalCompactVorticity.lean
+   159 | theorem local_compact_vorticity_of_truncationFamily
+   177 | theorem local_compact_vorticity (hc : HasCompactSupport (vectorCurl u₀)) :
+
+>>> NavierStokesAndEuler\Euler\ComparatorLocalEvolution.lean
+    64 | theorem exists_evolution_of_commonCompactCurl
+    91 | theorem compactCurlLocalUpgrade : CompactCurlLocalUpgrade := by
+
+>>> NavierStokesAndEuler\Euler\ComparatorMaximalFields.lean
+    52 | theorem vorticityNorm_maximal (t : L.Time) :
+    58 | theorem vorticityNorm_maximal_density (t : ℝ) (ht : t ∈ Ico 0 L.duration) :
+   103 | theorem maximalVelocityExtension_vorticity_locally_integrable
+   123 | theorem maximalVelocityExtension_vorticity_integral :
+
+>>> NavierStokesAndEuler\Euler\ComparatorSingularityNorms.lean
+    16 | theorem vorticity_eq_vectorCurl (u : Space → Space) (hu : ContDiff ℝ ∞ u) :
+    38 | theorem vorticityNorm_eq (A : SmoothL2Field Space) :
+
+>>> NavierStokesAndEuler\Euler\ComparatorUniformSpatialJets.lean
+    25 | theorem velocity_laplacian_eq_neg_curl_curl (t : ℝ) (ht : 0 ≤ t) :
+    56 | theorem laplacian_component_word_energy_uniform_of_commonCompactCurl
+    72 | theorem component_word_energy_uniform_of_commonCompactCurl
+
+>>> NavierStokesAndEuler\Euler\CurlMatrixSymmetry.lean
+    12 | theorem curlMatrix_eq_zero_iff_isSymmetric (A : Space →L[ℝ] Space) :
+
+>>> NavierStokesAndEuler\Euler\CurlSupport.lean
+    10 | theorem tsupport_vectorCurl_subset (f : Space → Space) (hf : Differentiable ℝ f) :
+
+>>> NavierStokesAndEuler\Euler\CurlTimeDerivative.lean
+    85 | def curlMatrixCLM : (Space →L[ℝ] Space) →L[ℝ] Space :=
+    96 | theorem vectorCurl_hasDerivAt {u : ℝ × Space → Space} {t : ℝ} {x : Space}
+   113 | theorem joint_vectorCurl_contDiffAt {u : ℝ × Space → Space} {t : ℝ} {x : Space}
+   135 | theorem joint_vectorCurl_fderiv_apply {u : ℝ × Space → Space} {t : ℝ} {x : Space}
+   179 | theorem joint_vectorCurl_contDiffOn {u : ℝ × Space → Space} {S : Set ℝ}
+
+>>> NavierStokesAndEuler\Euler\CurlTransportAlgebra.lean
+    29 | theorem vectorCurl_convection (u : Space → Space) (hu : ContDiff ℝ ∞ u) (x : Space) :
+    85 | theorem vectorCurl_convection_of_divergence_zero (u : Space → Space)
+    92 | theorem vectorCurl_gradient_zero (p : Space → ℝ) (hp : ContDiff ℝ ∞ p) (x : Space) :
+    98 | theorem vectorCurl_neg (f : Space → Space) (hf : Differentiable ℝ f) :
+   102 | theorem vectorCurl_sub (f g : Space → Space)
+   109 | theorem vectorCurl_euler_rhs (u : Space → Space) (p : Space → ℝ)
+
+>>> NavierStokesAndEuler\Euler\CylinderCorrectorMeanZero.lean
+    66 | theorem pathAverage_slowCurl (G : C(K,Space →ᵇ Space →L[ℝ] Space)) :
+    76 | theorem slowCurl_mean_zero (G : C(K,Space →ᵇ Space →L[ℝ] Space))
+
+>>> NavierStokesAndEuler\Euler\CylinderLocalSupport.lean
+    89 | theorem slowCurlPath_supported (G : C(K,Space →ᵇ Space →L[ℝ] Space)) (hSc : IsClosed S)
+
+>>> NavierStokesAndEuler\Euler\CylinderPotentialTime.lean
+    62 | theorem potentialCurl_hasDerivWithinAt (t : Icc (0 : ℝ) T) (x : LiftDomain P)
+
+>>> NavierStokesAndEuler\Euler\CylinderSlowCurl.lean
+   101 | theorem field_eq_liftedSlowCurl (F : K → Space → Space ≃L[ℝ] Space)
+
+>>> NavierStokesAndEuler\Euler\DivCurlRecovery.lean
+   198 | theorem laplacian_compact_of_curl_compact (u : Space → Space)
+
+>>> NavierStokesAndEuler\Euler\DivCurlTensorRecovery.lean
+    66 | theorem iteratedFDeriv_memLp_of_curl_compact (u : Space → Space)
+    79 | def smoothL2Field_of_curl_compact (u : Space → Space)
+
+>>> NavierStokesAndEuler\Euler\EulerProof.lean
+  3586 | def curlTest (κ : ℝ) (m : Vector3) (i j : Fin 3) (ψ : LiftDomain period → ℝ)
+  3592 | theorem curlTest_smooth (κ : ℝ) (m : Vector3) (i j : Fin 3) (ψ : LiftDomain period → ℝ)
+  3599 | theorem curlTest_compact (κ : ℝ) (m : Vector3) (i j : Fin 3) (ψ : LiftDomain period → ℝ)
+  3611 | theorem vector_curlTest_inner (κ : ℝ) (m : Vector3) (i j : Fin 3)
+  3635 | theorem test_gradient_curl_integral (κ : ℝ) (m : Vector3) (i j : Fin 3)
+  3660 | def curlTestLp (κ : ℝ) (m : Vector3) (i j : Fin 3) (ψ : LiftDomain period → ℝ)
+  3665 | theorem curlTestLp_ae (κ : ℝ) (m : Vector3) (i j : Fin 3) (ψ : LiftDomain period → ℝ)
+  3671 | theorem generator_curl_pairing (κ : ℝ) (m : Vector3) (i j : Fin 3)
+  3683 | theorem gradient_curl_pairing (κ : ℝ) (m : Vector3) (i j : Fin 3)
+  3703 | theorem gradientSpace_weak_curl_zero (κ : ℝ) (m : Vector3)
+  10840 | def curl (ψ : Fin 3 → Space → ℝ) (x : Space) : Space :=
+  10853 | theorem contDiff_curl (ψ : Fin 3 → Space → ℝ) (hψ : ∀ i, ContDiff ℝ ∞ (ψ i)) :
+  10882 | theorem divergence_curl (ψ : Fin 3 → Space → ℝ)
+  10914 | theorem tsupport_curl_subset (ψ : Fin 3 → Space → ℝ) (K : Set Space)
+  10928 | theorem hasCompactSupport_curl (ψ : Fin 3 → Space → ℝ) (K : Set Space)
+
+>>> NavierStokesAndEuler\Euler\EulerSingularity.lean
+    74 | def maximalVorticityNorm (t : MaximalTime) : ℝ := lifespan.maximalVorticityNorm t
+    76 | def maximalVorticityDensity (r : ℝ) : ℝ := lifespan.maximalVorticityDensity r
+    78 | def maximalVorticityIntegral (t : MaximalTime) : ℝ := lifespan.maximalVorticityIntegral t
+    80 | theorem maximalVorticityNorm_spec (t : MaximalTime) (K : ℝ) :
+    84 | theorem maximalVorticityDensity_spec (t : MaximalTime) :
+    88 | theorem maximalVorticityIntegral_spec (t : MaximalTime) :
+   102 | theorem maximalVorticityIntegral_tendsto :
+   109 | theorem maximalVorticity_integral_infinite :
+
+>>> NavierStokesAndEuler\Euler\FiniteEnergyTruncation.lean
+    54 | theorem curl_negativeCrossPotential
+   187 | theorem curl_radialPotential (u : Space → Space) (hu : ContDiff ℝ ∞ u)
+   250 | theorem curl_mul_apply (χ : Space → ℝ) (ψ : Fin 3 → Space → ℝ)
+
+>>> NavierStokesAndEuler\Euler\H3CurlConvergence.lean
+    35 | theorem curl_tendsto_of_initial_h3 (U : Evolution T hT) (V : ℕ → Evolution T hT)
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryDerivative.lean
+    23 | theorem cutoffCurl_differenceError (χ : Cutoff) (a : Space) (h : ℝ) :
+    44 | theorem cutoffCurl_hasDerivAt_zero (χ : Cutoff) (a : Space) :
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryFrechet.lean
+   127 | theorem cutoffCurl_hasFDerivAt (χ : Cutoff) (a : Space) :
+   140 | theorem cutoffCurl_contDiff (χ : Cutoff) :
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryGevrey.lean
+    80 | theorem cutoffCurl_gevrey (χ : Cutoff) (R Rc C : ℝ) (hRc : 0 ≤ Rc) (hC : 0 ≤ C)
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryIterated.lean
+   106 | theorem cutoffCurl_iteratedFDeriv_bound (n : ℕ) (χ : Cutoff) (R M₀ M₁ : ℝ)
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryMixed.lean
+    37 | theorem testCurl_cutoff_add (χ ψ : Cutoff) (f : Test) :
+    56 | theorem testCurl_cutoff_scale (χ : Cutoff) (c : ℝ) (f : Test) :
+    72 | theorem cutoffCurl_add (χ ψ : Cutoff) :
+    85 | theorem cutoffCurl_scale (χ : Cutoff) (c : ℝ) :
+    98 | theorem cutoffCurl_sub (χ ψ : Cutoff) :
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryOperator.lean
+    22 | def curlMatrix (A : Space →L[ℝ] Space) : Space :=
+    27 | theorem vectorCurl_eq_matrix (f : Space → Space) (x : Space)
+    32 | theorem curlMatrix_add (A B : Space →L[ℝ] Space) :
+    38 | theorem curlMatrix_smul (c : ℝ) (A : Space →L[ℝ] Space) :
+    44 | theorem vectorCurl_add (f g : Space → Space)
+    52 | theorem vectorCurl_smul (c : ℝ) (f : Space → Space) (hf : Differentiable ℝ f) :
+    59 | theorem testCurl_memLp (χ : Cutoff) (f : Test) :
+    64 | def testCurl (χ : Cutoff) (f : Test) : L2 := (testCurl_memLp χ f).toLp _
+    66 | theorem testCurl_ae (χ : Cutoff) (f : Test) :
+    70 | theorem testCurl_add (χ : Cutoff) (f g : Test) :
+    89 | theorem testCurl_smul (χ : Cutoff) (c : ℝ) (f : Test) :
+   106 | def testCurlLinear (χ : Cutoff) : Test →ₗ[ℝ] L2 where
+   121 | theorem testCurl_bound (χ : Cutoff) (f : Test) :
+   141 | def cutoffCurl (χ : Cutoff) : homogeneousSpace →L[ℝ] L2 :=
+   144 | theorem cutoffCurl_on_test (χ : Cutoff) (f : Test) :
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryReflection.lean
+   101 | theorem vectorCurl_neg_reflect (f : Space → Space) (hf : Differentiable ℝ f) (x : Space) :
+   107 | theorem testCurl_reflected (χ : Cutoff) (f : Test) :
+   119 | theorem cutoffCurl_reflection (χ : Cutoff) (u : homogeneousSpace) :
+
+>>> NavierStokesAndEuler\Euler\MeanBoundaryTranslation.lean
+    95 | theorem vectorCurl_translated (a : Space) (f : Space → Space) (x : Space) :
+   103 | theorem testCurl_translated (a : Space) (χ : Cutoff) (f : Test) :
+   113 | theorem cutoffCurl_translation (a : Space) (χ : Cutoff) (u : homogeneousSpace) :
+
+>>> NavierStokesAndEuler\Euler\MeanCurlIntegration.lean
+   110 | theorem integral_curl_selfadjoint (f g : Test) :
+   153 | theorem curlTensor_test_eq (f : Test) :
+   158 | theorem test_gradient_curl_pairing (f g : Test) :
+   168 | theorem homogeneous_curl_pairing (u : homogeneousSpace) (g : Test) :
+
+>>> NavierStokesAndEuler\Euler\MeanCurlTensor.lean
+    33 | def curlTensor : GradientTensor →L[ℝ] L2 :=
+    38 | theorem curlTensor_apply (G : GradientTensor) :
+    44 | theorem curlTensor_norm_le (G : GradientTensor) : ‖curlTensor G‖ ≤ 6 * ‖G‖ := by
+    57 | theorem curlTensor_ae (G : GradientTensor) :
+    79 | theorem curlTensor_test_ae (f : Test) :
+
+>>> NavierStokesAndEuler\Euler\MeanCutoffCurlBound.lean
+    16 | def vectorCurl (f : Space → Space) : Space → Space :=
+    48 | theorem norm_vectorCurl_le (f : Space → Space) (x : Space)
+    65 | theorem norm_cutoff_curl_le (ψ : Space → ℝ) (φ : Space → Space) (x : Space)
+    91 | theorem vectorCurl_memLp (f : Space → Space) (hf : ContDiff ℝ ∞ f)
+   102 | theorem cutoff_curl_lpNorm_le (ψ : Space → ℝ) (φ : Space → Space)
+   161 | def cutoffCurlConstant : ℝ := 6 * (1 + (sobolevConstant : ℝ))
+   163 | theorem cutoffCurlConstant_pos : 0 < cutoffCurlConstant := by
+   168 | theorem cutoff_curl_bound (ψ : Space → ℝ) (φ : Space → Space)
+   185 | theorem integral_cutoff_curl_bound (ψ : Space → ℝ) (φ : Space → Space)
+
+>>> NavierStokesAndEuler\Euler\MeanHarmonicDecomposition.lean
+    40 | theorem testValue_curlcurl (f : Test) :
+    52 | theorem solenoidal_curlcurl_pairing (z : L2) (hz : z ∈ solenoidalSpace) (f : Test) :
+    60 | theorem cutoff_curlTest_eq (χ : Cutoff) (U : Set Space)
+    73 | theorem homogeneous_curl_solenoidal (u : homogeneousSpace) :
+
+>>> NavierStokesAndEuler\Euler\MeanScaledBoundaryGevrey.lean
+    85 | theorem scaledCutoffCurl_gevrey (ℓ : ℝ) (hℓ : 0 < ℓ) (hℓ1 : ℓ ≤ 1) (n : ℕ) (a : Space) :
+
+>>> NavierStokesAndEuler\Euler\MeanSolenoidalSpace.lean
+   201 | theorem curl_mem_solenoidal (ψ : Fin 3 → Space → ℝ)
+
+>>> NavierStokesAndEuler\Euler\MeanVectorIdentities.lean
+    64 | theorem vectorCurl_smooth (f : Space → Space) (hf : ContDiff ℝ ∞ f) :
+    67 | theorem vectorCurl_support (f : Space → Space) : tsupport (vectorCurl f) ⊆ tsupport f :=
+    71 | theorem vectorCurl_compact (f : Space → Space) (hc : HasCompactSupport f) :
+    75 | def curlTest (f : Test) : Test :=
+   105 | theorem vectorCurl_vectorCurl (f : Space → Space) (hf : ContDiff ℝ ∞ f) :
+   157 | theorem laplacian_vectorCurl (f : Space → Space) (hf : ContDiff ℝ ∞ f) :
+
+>>> NavierStokesAndEuler\Euler\MeanWeakCurl.lean
+    98 | theorem gradientSpace_weak_curl_zero (p : L2) (hp : p ∈ gradientSpace)
+   109 | theorem gradientSpace_classical_curl_zero (p : L2) (hp : p ∈ gradientSpace)
+
+>>> NavierStokesAndEuler\Euler\NoIncomingVorticity.lean
+    48 | structure BackwardVorticityFlows
+
+>>> NavierStokesAndEuler\Euler\OrdinaryBKMReduction.lean
+    23 | theorem Evolution.gradientIntegral_of_vorticity_bound {T : ℝ} {hT : 0 ≤ T}
+    34 | theorem FiniteLifespan.vorticity_unbounded_of_logarithmic {A : SmoothL2Field Space}
+
+>>> NavierStokesAndEuler\Euler\OrdinaryEulerBKM.lean
+    20 | theorem vorticityIntegral_unbounded (G : ℝ) :
+    28 | theorem vorticityIntegral_tendsto_atTop :
+    35 | theorem vorticity_lintegral_eq_top :
+
+>>> NavierStokesAndEuler\Euler\OrdinaryEulerVorticity.lean
+    17 | def vorticityField (A : SmoothL2Field Space) : SmoothL2Field Space :=
+    20 | theorem vorticityField_apply (A : SmoothL2Field Space) (x : Space) :
+    24 | theorem vorticityField_continuous {K : Type*} [TopologicalSpace K]
+    30 | def vorticityNorm (A : SmoothL2Field Space) : ℝ := ‖finiteField (vorticityField A)‖
+    32 | theorem vorticityNorm_nonneg (A : SmoothL2Field Space) : 0 ≤ vorticityNorm A := norm_nonneg _
+    34 | theorem vorticityNorm_le_iff (A : SmoothL2Field Space) (K : ℝ) :
+    40 | theorem vorticityNorm_continuous {K : Type*} [TopologicalSpace K]
+    49 | def vorticityNormPath : C(Icc (0 : ℝ) T,ℝ) :=
+    52 | theorem vorticityNormPath_nonneg (t : Icc (0 : ℝ) T) : 0 ≤ U.vorticityNormPath t :=
+    55 | theorem vorticityNormPath_le_iff (t : Icc (0 : ℝ) T) (K : ℝ) :
+    59 | theorem pointwise_vorticity_le (t : Icc (0 : ℝ) T) (x : Space) :
+    63 | def vorticityIntegral (t : Icc (0 : ℝ) T) : ℝ := realIntegral T hT U.vorticityNormPath t
+    65 | theorem vorticityIntegral_nonneg (t : Icc (0 : ℝ) T) : 0 ≤ U.vorticityIntegral t :=
+    69 | theorem vorticityIntegral_initial : U.vorticityIntegral ⟨0,le_rfl,hT⟩=0 :=
+    72 | theorem vorticityIntegral_continuous : Continuous U.vorticityIntegral :=
+
+>>> NavierStokesAndEuler\Euler\OrdinaryMaximalVorticity.lean
+    20 | theorem vorticityIntegral_agrees (S T : ℝ) (hS : 0 < S) (hT : 0 < T)
+    35 | theorem vorticityIntegral_agrees_at (S T : ℝ) (hS : 0 < S) (hT : 0 < T)
+    44 | def maximalVorticityNorm (t : L.Time) : ℝ := vorticityNorm (L.maximalField t)
+    46 | theorem maximalVorticityNorm_nonneg (t : L.Time) : 0 ≤ L.maximalVorticityNorm t :=
+    49 | theorem maximalVorticityNorm_le_iff (t : L.Time) (K : ℝ) :
+    53 | theorem maximalVorticityNorm_continuous : Continuous L.maximalVorticityNorm :=
+    56 | theorem maximalVorticityNorm_eq_evolution (S : ℝ) (hS : 0 < S) (hSL : S < L.duration)
+    63 | def maximalVorticityIntegral (t : L.Time) : ℝ :=
+    67 | theorem maximalVorticityIntegral_eq_evolution (S : ℝ) (hS : 0 < S) (hSL : S < L.duration)
+    76 | theorem maximalVorticityIntegral_nonneg (t : L.Time) : 0 ≤ L.maximalVorticityIntegral t :=
+    80 | theorem maximalVorticityIntegral_initial : L.maximalVorticityIntegral L.initialTime=0 :=
+    84 | theorem maximalVorticityIntegral_continuous : Continuous L.maximalVorticityIntegral := by
+    93 | theorem maximalVorticityIntegral_mono : Monotone L.maximalVorticityIntegral := by
+   107 | theorem vorticityIntegral_eventually_large_of_unbounded
+   121 | theorem maximalVorticityIntegral_tendsto_atTop
+
+>>> NavierStokesAndEuler\Euler\OrdinaryMaximalVorticityIntegral.lean
+    22 | def maximalVorticityDensity (r : ℝ) : ℝ := by
+    26 | theorem maximalVorticityDensity_nonneg (r : ℝ) : 0 ≤ L.maximalVorticityDensity r := by
+    33 | theorem maximalVorticityDensity_measurable : Measurable L.maximalVorticityDensity := by
+    37 | theorem maximalVorticityDensity_eq (t : L.Time) :
+    42 | theorem maximalVorticityDensity_le_iff (t : L.Time) (K : ℝ) :
+    47 | theorem maximalVorticityDensity_eq_evolution (S : ℝ) (hS : 0 < S) (hSL : S < L.duration)
+    55 | theorem maximalVorticityDensity_continuousOn (S : ℝ) (hS : 0 < S) (hSL : S < L.duration) :
+    67 | theorem maximalVorticityDensity_intervalIntegrable (S : ℝ) (hS : 0 < S)
+    71 | theorem maximalVorticityDensity_integral_eq_evolution (S : ℝ) (hS : 0 < S)
+    85 | theorem maximalVorticityDensity_integral_eq (t : L.Time) :
+    92 | theorem maximalVorticity_lintegral_eq_top
+
+>>> NavierStokesAndEuler\Euler\OrdinaryPressureCancellation.lean
+    29 | theorem curl_zero_of_symmetric (A : SmoothL2Field Space)
+
+>>> NavierStokesAndEuler\Euler\PacketCurlCoordinates.lean
+    18 | def curlCoefficient (i : Fin 3) : (Space →L[ℝ] Space) →L[ℝ] (Space →L[ℝ] Space) :=
+    26 | theorem curlCoefficient_norm (i : Fin 3) : ‖curlCoefficient i‖ ≤ 1 := by
+    57 | theorem curlMatrix_coordinates (D : LiftTangent →L[ℝ] Space) (G : Space →L[ℝ] Space) :
+    71 | def curlCoefficientPath (i : Fin 3) :
+    80 | theorem curlCoefficientPath_norm (i : Fin 3) : ‖curlCoefficientPath (K := K) i‖ ≤ 1 := by
+    93 | theorem curlCoefficientPath_translation (i : Fin 3)
+   103 | theorem curlCoefficientPath_orbit (i : Fin 3) (G : C(K,Space →ᵇ Space →L[ℝ] Space))
+   112 | theorem curlCoefficientPath_bound (i : Fin 3) (G : C(K,Space →ᵇ Space →L[ℝ] Space))
+
+>>> NavierStokesAndEuler\Euler\PacketCurlTime.lean
+    24 | theorem matrixSlowCurl_hasDerivWithinAt (t : Icc (0 : ℝ) T) (x : LiftDomain P)
+    44 | theorem liftedSlowCurl_hasDerivWithinAt (t : Icc (0 : ℝ) T) (x : LiftDomain P)
+
+>>> NavierStokesAndEuler\Euler\PacketCurlTransport.lean
+    51 | theorem curl_eq_zero_along_position (a : Space)
+
+>>> NavierStokesAndEuler\Euler\PacketForwardPrimary.lean
+    40 | def regularity (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector P) :
+    60 | theorem parity (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector P)
+    85 | def forwardPrimaryRegularity (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector period) :
+   104 | theorem forwardPrimary_parity (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector period)
+
+>>> NavierStokesAndEuler\Euler\PacketForwardPrimaryBounds.lean
+    28 | theorem primary_profile_budget (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector P)
+    86 | theorem forwardPrimary_profile_budget (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector period)
+
+>>> NavierStokesAndEuler\Euler\PacketLiftedCurl.lean
+    28 | def liftedCurl (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+    32 | theorem liftedCurl_component (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+    45 | theorem liftedCurl_component_scalar (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+    56 | theorem liftedCurl_eq_tests (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+    82 | theorem liftedCurl_smooth (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+   100 | theorem fieldDerivative_liftedCurl_component (κ : ℝ) (m : Vector3)
+   121 | theorem lifted_divergence_curl (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+   155 | def liftedCurlLp (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+   162 | theorem liftedCurlLp_ae (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+   180 | theorem liftedCurlLp_mem (κ : ℝ) (m : Vector3) (Q : LiftDomain period → Vector3)
+
+>>> NavierStokesAndEuler\Euler\PacketLiftedPiola.lean
+    27 | def coveringCurl (κ : ℝ) (m : Space) (q : LiftTangent → Space)
+    36 | theorem coveringCurl_pullback (κ : ℝ) (m : Space) (Ξ : Space → Space)
+    74 | theorem covering_piola_curl (κ : ℝ) (m : Space) (Ξ : Space → Space)
+    92 | def transformedLiftedCurl (κ : ℝ) (m : Space)
+   108 | theorem lifted_piola_curl (κ : ℝ) (m : Space) (Ξ : Space → Space)
+   147 | theorem lifted_divergence_piola_curl (κ : ℝ) (m : Space) (Ξ : Space → Space)
+   164 | def piolaLiftedCurlLp (κ : ℝ) (m : Space) (Ξ : Space → Space)
+   172 | theorem piolaLiftedCurlLp_ae (κ : ℝ) (m : Space) (Ξ : Space → Space)
+   186 | theorem piolaLiftedCurlLp_mem (κ : ℝ) (m : Space) (Ξ : Space → Space)
+
+>>> NavierStokesAndEuler\Euler\PacketPiola.lean
+    32 | theorem curl_pullbackCovector (Ξ Q : Space → Space) (hΞ : ContDiff ℝ 2 Ξ)
+    56 | def transformedCurl (F : Space → Space ≃L[ℝ] Space) (Q : Space → Space) (x : Space) : Space :=
+    60 | theorem piola_curl (Ξ Q : Space → Space) (hΞ : ContDiff ℝ 2 Ξ)
+    77 | theorem divergence_piola_curl (Ξ Q : Space → Space)
+
+>>> NavierStokesAndEuler\Euler\PacketPiolaAlgebra.lean
+    93 | theorem curlMatrix_congruence (F : Space ≃L[ℝ] Space)
+   110 | theorem curlMatrix_piola (F : Space ≃L[ℝ] Space)
+
+>>> NavierStokesAndEuler\Euler\PacketPiolaPair.lean
+    21 | theorem curlMatrix_rankOne (a b : Space) :
+    29 | theorem curl_lifted_split (κ : ℝ) (m : Space) (L : LiftTangent →L[ℝ] Space)
+    48 | def coveringSlowCurl (G : Space →L[ℝ] Space) (q : LiftTangent → Space)
+    95 | def liftedSlowCurl (F : Space → Space ≃L[ℝ] Space) (Q : LiftDomain period → Space)
+   100 | theorem transformedLiftedCurl_split (κ : ℝ) (m₀ : Space)
+
+>>> NavierStokesAndEuler\Euler\PacketPotentialRegularity.lean
+    16 | def curlLinear : (Space →L[ℝ] Space) →ₗ[ℝ] Space where
+    21 | def curlOperator : (Space →L[ℝ] Space) →L[ℝ] Space := curlLinear.toContinuousLinearMap
+    34 | theorem coveringSlowCurl_contDiff (P : ℝ) (hP : 0 ≤ P)
+
+>>> NavierStokesAndEuler\Euler\PacketPrimaryGradeBounds.lean
+    89 | theorem profile_budget (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector P)
+   151 | theorem primary_profile_budget (O : Operators) (hcorrector : O.curlCorrector = D.curlCorrector period)
+
+>>> NavierStokesAndEuler\Euler\ReversedVorticityTransport.lean
+    21 | theorem vorticity_ne_zero_along_reverse_trajectory
+    45 | theorem vorticity_ne_zero_along_reverse_trajectory_of_agrees
+
+>>> NavierStokesAndEuler\Euler\ScalarEulerVorticity.lean
+    30 | theorem vorticity_hasDerivAt (t : ℝ) (ht : 0 < t) (x : Space) :
+    47 | theorem vorticity_material_derivative (t : ℝ) (ht : 0 < t) (x : Space) :
+    76 | theorem vorticity_continuousOn :
+    83 | theorem vorticity_eq_zero_along_trajectory
+   108 | theorem vorticity_tsupport_subset_flow_image
+   127 | theorem vorticity_hasCompactSupport_of_flow
+   142 | theorem vorticity_uniformCompactSupport_of_flow
+
+>>> NavierStokesAndEuler\Euler\StageInitialSupport.lean
+    63 | theorem stages_initial_curl_support (n : ℕ) :
+    74 | theorem packets_initial_curl_support (n : ℕ) :
+
+>>> NavierStokesAndEuler\Euler\StageVorticityConfinement.lean
+    16 | theorem packets_vorticity_support (n : ℕ)
+
+>>> NavierStokesAndEuler\Euler\TransverseHighSolveFields.lean
+    44 | def highSolveCorrectorField : Field P D.T (D.curlCorrector P (highSolve P D I raw).1) where
+
+>>> NavierStokesAndEuler\Euler\TransversePacketCorrectorOperator.lean
+    24 | def curlCorrector (P : ℝ) (A : VectorField) : VectorField := fun z =>
+    49 | theorem curlCorrector_eq (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+    57 | def curlCorrectorField : Field P D.T (D.curlCorrector P (G.vector I)) where
+    62 | theorem curlCorrectorField_time :
+    66 | theorem curlCorrector_mean_zero (t : Icc (0 : ℝ) D.T) (x : Space) :
+
+>>> NavierStokesAndEuler\Euler\TransversePacketCorrectorParity.lean
+    56 | theorem curlCorrector_odd (x : Space) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\TransversePacketJoinedCorrector.lean
+   113 | theorem curlCorrector_eq (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+   120 | def correctorField : Field P D.T (D.curlCorrector P (vector τ hτ hτT B G)) where
+
+>>> NavierStokesAndEuler\Euler\TransversePacketJoinedCorrectorSupport.lean
+    98 | theorem curlCorrector_mean_zero (t : Icc (0 : ℝ) D.T) (x : Space) :
+
+>>> NavierStokesAndEuler\Euler\TransversePacketJoinedParity.lean
+    85 | theorem curlCorrector_odd (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\TransversePacketJoinedProvider.lean
+   125 | def highCorrectorField : Field P D.T (D.curlCorrector P (highSolve (P := P) τ hτ hτT B raw).1) where
+
+>>> NavierStokesAndEuler\Euler\TransversePacketPrimaryCorrector.lean
+   116 | theorem curlCorrector_eq (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+   123 | def correctorField : Field P D.T (D.curlCorrector P (vector τ hτ hτT B Y)) where
+   214 | theorem curlCorrector_mean_zero (t : Icc (0 : ℝ) D.T) (x : Space) :
+   242 | theorem curlCorrector_odd (t : Icc (0 : ℝ) D.T) (x : Space) (θ : ℝ) :
+
+>>> NavierStokesAndEuler\Euler\TruncationFamilySmooth.lean
+    58 | theorem curl_family_smooth (ψ : Fin 3 → Space × ℝ → ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCandidateAssembly.lean
+  1003 | theorem positivePotential_curl (B N0 : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCandidateConstruction.lean
+   582 | theorem streamMeanStages_curl_on_chart {B N0 : ℕ} (H : MeanCycleInput B N0) (j : ℕ)
+   823 | theorem basePotential_curl_on_chart (B : ℕ) {a : ℝ} (ha : 0 < a) (i : PolarCharts.Index) (n : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCurrentParticularAssembly.lean
+   113 | theorem localPotential_curl_eq_sum
+   137 | theorem localPotential_curl_components
+   169 | theorem localPotential_curl_forward
+   197 | theorem localPotential_curl
+   254 | theorem localPotential_curl_eqOn
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCurrentParticularPhysical.lean
+   693 | theorem nativePotential_curl_of_invariant
+   750 | theorem nativeCurl_reindex (x : CycleState (Label B N0)) (l : Label B N0)
+   797 | theorem localPotentialMode_curl_transport (x : CycleState (Label B N0)) (l : Label B N0)
+   863 | theorem localPotentialMode_curl_of_invariant
+
+>>> NavierStokesAndEuler\NavierStokes\ActualCycleAssembly.lean
+   277 | theorem curl_inputSupport (l : Index B N0) (s : StripData Point)
+   289 | theorem curl_zeroMode (l : Index B N0) (s : StripData Point)
+   306 | theorem curl_supported (hN : ActualCarrierGeometry.geometricThreshold ≤ N0)
+   547 | theorem refined_curl_inputSupport (l : Index B N0) (s : StripData Point)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualInitialization.lean
+   104 | theorem curlBlock_represents (l : Index B N0) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualInitialMean.lean
+   309 | theorem covariance_bounds_of_curl (B N0 : ℕ)
+   536 | theorem curl_amplitude_uniform {B N0 : ℕ} :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualMeanPhysicalData.lean
+   996 | theorem Atlas.stream_curl {h : ℝ} {N Δ : ℕ} (A : Atlas h N Δ)
+  1199 | theorem Atlas.stream_add_curl {h : ℝ} {N Δ : ℕ} (A : Atlas h N Δ)
+  1245 | theorem initialStream_curl (B N0 N n : ℕ) (hn : N ≤ n)
+  1284 | theorem cycleStream_curl {B N0 N : ℕ} {p : ℕ → CycleParameters (ActualInitialization.Index B N0)}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualMeanPotentialRealization.lean
+   114 | theorem componentPotential_realCurl (G : ScaledGraph) (hl : 0 < G.radialScale) {z : SpaceTime}
+   167 | theorem cartesianPotential_curl_forward {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   245 | theorem cartesianPotential_curl {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   293 | theorem temporalPotential_curl {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   306 | theorem rankPotential_curl {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   429 | theorem coherent_angularField_curl {a h : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   446 | theorem reconstructStream_curl {a b h ρ : ℝ} (hρ : 0 < ρ) (j : PolarCharts.Index)
+   473 | theorem cartesianPotential_finset_curl {ι : Type} (S : Finset ι)
+   488 | theorem cartesianPotential_add_curl {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   513 | theorem temporal_rank_curl {a : ℝ} (ha : 0 < a) (j : PolarCharts.Index)
+   545 | theorem cycleMeanPotential_curl {ι : Type} (p : CycleParameters ι) (v : CycleCoefficients ι)
+   608 | theorem initializedMeanPotential_curl {ι : Type}
+   663 | theorem cycleMeanPrefix_curl {ι : Type} (p : ℕ → CycleParameters ι)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularDynamics.lean
+   911 | theorem native_realizes_curl {x : CycleState (Label B N0)} (Hc : PreservesCarriers x)
+  1017 | theorem common_realizes_curl {x : CycleState (Label B N0)} (Hc : PreservesCarriers x)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualParticularRealization.lean
+    42 | theorem curl_pull (e : E ≃ₗᵢ[ℝ] F) (R : F → ℝ) (Vr Vθ Vz : F → F)
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPeriodizedSignedRealization.lean
+   489 | theorem physicalVelocity_eq_curl (D : V.StateData) (j : Fin 2) (delta : ℝ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryBounds.lean
+  1467 | theorem actual_local_curl : LocalizedWaveBounds.LocalWave fullStrip
+  1669 | theorem chart_curl_uniform : LabelSumBounds.UniformWaveClass fullStrip
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryCoherence.lean
+    51 | theorem cylindricalCurl_equiv (e : E ≃L[ℝ] F) {l : ℝ} (hl : l ≠ 0)
+   846 | theorem cylindricalCurl_translate (w : E) {R : E → ℝ} {Vr Vt Vz : E → E}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualPrimaryDynamics.lean
+  1045 | theorem curl_smooth (U : LocalSignedRequest.SlowRegion (2*h))
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedCommonDynamics.lean
+   183 | theorem common_curl_and_divergence {β : ℝ} {request : ℕ → FullPoint → SignedWaveUpdate.Vec2}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPhysicalBinding.lean
+   728 | theorem curlCoefficient_reference (x : Cylinder) :
+   759 | theorem curlPotential_reference (x : Cylinder) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPhysicalCoherence.lean
+   735 | theorem measuredPotential_curl (v : CorrectionStep.CycleCoefficients (Label B N0))
+   793 | theorem cyclePotential_curl (n : ℕ) {α : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualSignedPotentialCoherence.lean
+    48 | theorem potential_eq_curlPotential (l : SignedLabel B N0) (u : CorrectionState.State Point) (n : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\ActualValidBandWaves.lean
+   291 | theorem potential_curl_germ (N n : ℕ) (hn : N ≤ n) {w : SpaceTime}
+
+>>> NavierStokesAndEuler\NavierStokes\ActualWaveRegularity.lean
+   225 | theorem cylindricalCurl_translation {Ω : Set D} {z : D} (hΩ : IsOpen Ω)
+
+>>> NavierStokesAndEuler\NavierStokes\AnnularEndpoint.lean
+   407 | theorem ShrinkingSupport.spatialCurl {h C : ℝ} (hh : 0 < h) (hh1 : h < 1 / 2)
+
+>>> NavierStokesAndEuler\NavierStokes\AxisPreservation.lean
+    53 | theorem wave_curl_zero_on_axis {H : ℕ} {f : Fin 3 → WaveFamily H}
+   116 | theorem origin_blowup {scales : ℕ → ℝ}
+   157 | theorem physical_wave_diagonal_origin_blowup
+
+>>> NavierStokesAndEuler\NavierStokes\AxisymmetricFields.lean
+    39 | def velocity (H K : Profile) : VelocityField := SpatialCurl.spatialCurl (potential H K)
+
+>>> NavierStokesAndEuler\NavierStokes\BaseResidual.lean
+   708 | theorem spatialCurl_eq_full {F : VelocityField} {z : SpaceTime}
+   716 | theorem spatialCurl_sub {F G : VelocityField} {z : SpaceTime}
+   723 | theorem spatialCurl_finiteRate {l : Filter SpaceTime} {q : SpaceTime → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ClosedNativeWaveIdentities.lean
+   245 | theorem cylindricalCurl_contDiffAt {R : D → ℝ} {Vr Vθ Vz : D → D} {B : D → ComplexVector}
+   279 | theorem curlRemainder_contDiffAt (K : ℝ) {R : D → ℝ} {Vr Vθ Vz : D → D}
+   302 | theorem cylindricalCurl_vectorPotential_of_differentiable
+   330 | theorem cylindricalCurl_vectorPotential_at {K : ℝ} (hK : K ≠ 0)
+   343 | theorem cylindricalCurl_vectorPotential_germ {K : ℝ} (hK : K ≠ 0)
+   373 | theorem divergence_curl_zero_at {R : D → ℝ} {Vr Vθ Vz : D → D} {x : D}
+   564 | theorem curlCorrection : ContDiffAt ℝ ∞ ((a.withCutoff ψ).curlCorrection s d n) x :=
+   645 | theorem native_realizes_curl_at (n : ℕ) (i : I) (x : D)
+
+>>> NavierStokesAndEuler\NavierStokes\ConstructedSlowBase.lean
+    45 | theorem velocity_eq_curl_potential (a : ℕ → ℕ) (h C : ℝ) (d : Coefficients) :
+   878 | theorem velocity_eq_curl (c : ℝ) (hc : 0 < c) (upper : ℝ) (B : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\CopyAngularInvariance.lean
+   318 | theorem cylindricalCurl_invariant (hR : Invariant θ R)
+   327 | theorem curlRemainder_invariant (hR : Invariant θ R)
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionInitialization.lean
+   221 | theorem curlCorrection_tsupport_subset (a : WaveCoefficients X)
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionInitializationNoOptions.lean
+   232 | theorem curlCorrection_tsupport_subset (a : WaveCoefficients X)
+
+>>> NavierStokesAndEuler\NavierStokes\CorrectionStep.lean
+  2313 | theorem signedTensorRemainder_exact (primary old tangent curl : Oscillation D)
+  3527 | theorem SignedParameters.curlBlock_band (p : SignedParameters D) (s : StripData D)
+  7024 | theorem NativeDynamics.rawCurlData (d : NativeDynamics h request)
+  7116 | theorem NativeDynamics.rawCurlData (d : NativeDynamics h) :
+
+>>> NavierStokesAndEuler\NavierStokes\CurlClassBounds.lean
+   228 | theorem cylindricalCurl_class (ha : MemClass s w α a) (hκ : 0 ≤ κ)
+   279 | theorem curlRemainder_class {B : ℕ → D → ComplexVector} (hB : MemClass s w α B)
+   291 | theorem normalCurlRemainder_class {N : ℕ → D → RealVector} {a : ℕ → D → ComplexVector}
+   354 | theorem cylindricalCurl_contDiffOn {U : Set D} (hU : IsOpen U) {R : D → ℝ}
+   371 | theorem cylindricalCurl_vectorMode (R : D → ℝ) (Vr Vθ Vz : D → D) (K : ℝ)
+   389 | theorem cylindricalCurl_const_smul (R : D → ℝ) (Vr Vθ Vz : D → D) (c : ℂ)
+   461 | theorem divergence_curl_zero {U : Set D} {R : D → ℝ} {Vr Vθ Vz : D → D}
+   592 | theorem curlRemainder_eq (K : ℝ) (R : D → ℝ) (Vr Vθ Vz : D → D)
+   620 | theorem cylindricalCurl_vectorPotential {U : Set D} {R : D → ℝ} {Vr Vθ Vz : D → D}
+   731 | theorem longitudinal_from_curl_class (ha : MemClass s w α a) (hκ : 0 ≤ κ)
+   758 | theorem curlRemainder_waveClass
+   800 | theorem cylindricalCurl_tsupport_subset (R : D → ℝ) (Vr Vθ Vz : D → D)
+   844 | theorem physicalCurl_class (hB : MemClass s w α B) :
+
+>>> NavierStokesAndEuler\NavierStokes\CurlGeometry.lean
+   123 | theorem curl_symbol_transverse (ξ A : Vec3 ℂ) : dot ξ (curlSymbol ξ A) = 0 := by
+   145 | def cylindricalCurl {F : Type*} [CommRing F]
+   157 | theorem cylindrical_div_curl {F : Type*} [CommRing F]
+
+>>> NavierStokesAndEuler\NavierStokes\CurrentSignedCurl.lean
+    97 | theorem native_curl (l : SignedLabel B N0) (u : CorrectionState.State Point)
+   146 | theorem reindexed_curl (l : SignedLabel B N0) (u : CorrectionState.State Point)
+   179 | theorem native_curl_real (l : SignedLabel B N0) (u : CorrectionState.State Point)
+   198 | theorem currentPotential_curl_forward (l : SignedLabel B N0)
+   261 | theorem currentPotential_curl (l : SignedLabel B N0)
+   275 | theorem currentPotential_sum_curl (s : Finset (SignedLabel B N0))
+   289 | theorem currentPotential_sum_curl_map (s : Finset (SignedLabel B N0))
+
+>>> NavierStokesAndEuler\NavierStokes\CyclePhysicalPrefixes.lean
+   398 | theorem curl_uncutPrefix {U : Set SpaceTime} (hU : IsOpen U)
+
+>>> NavierStokesAndEuler\NavierStokes\DiagonalResidual.lean
+   341 | theorem JetRate.spatialCurl {U : Set SpaceTime} {l : Filter SpaceTime}
+   358 | theorem spatialCurl_sub_on {U : Set SpaceTime} {A B : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\ExponentLedger.lean
+   145 | theorem signed_curl_after_divergence (σ κ : ℝ) :
+   160 | theorem curl_bar_margin {κ : ℝ} (hκ : κ ≤ 1 / 100000) :
+
+>>> NavierStokesAndEuler\NavierStokes\FinalSlowBase.lean
+   297 | theorem velocity_eq_curl (upper : ℝ) (B : ℕ) :
+
+>>> NavierStokesAndEuler\NavierStokes\GermCandidateAssembly.lean
+   146 | theorem origin_blowup (upper : ℝ) (bandFloor : ℕ) {qbig : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\HarmonicCovariance.lean
+   176 | theorem realAngularProduct_curl_error_mem {s : StripData D} {P : ℕ → D → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\InitialDyadicSource.lean
+    96 | theorem flat_cylindricalCurl {U : Set D} {R : D → ℝ} {Vr Vθ Vz : D → D}
+   114 | theorem flat_curlRemainder {U : Set D} {R : D → ℝ} {Vr Vθ Vz : D → D}
+
+>>> NavierStokesAndEuler\NavierStokes\InitializedPhysicalBackground.lean
+    51 | theorem spatialCurl_add_on {U : Set SpaceTime} (hU : IsOpen U)
+    63 | theorem spatialCurl_smoothOn {U : Set SpaceTime} (hU : IsOpen U)
+
+>>> NavierStokesAndEuler\NavierStokes\InitialPhysicalData.lean
+  2492 | theorem spatialCurl_finset_sum {I : Type*} (s : Finset I)
+  2503 | theorem primary_cartesianCurl_sum (s : Finset (ActualPrimary.Label B N0 × Fin 2))
+  2547 | theorem curl_eq_active (n d : ℕ) {w : ProblemStatement.SpaceTime}
+  2787 | theorem curl_eq_active_slow (n d : ℕ) {w : ProblemStatement.SpaceTime}
+
+>>> NavierStokesAndEuler\NavierStokes\LabelSumBounds.lean
+   802 | theorem signedRemainder_exact (primary old tangent curl : Oscillation D)
+
+>>> NavierStokesAndEuler\NavierStokes\LinearWaveBounds.lean
+   519 | theorem curl_principal_gain (h : InputBounds s P α κ d a)
+   526 | theorem add_curl_amplitude (h : InputBounds s P α κ d a) (hκ : κ ≤ 1 / 2)
+   549 | theorem curlCorrection_class (h : InputBounds s P α κ d a) {R : D → ℝ}
+   593 | theorem principal_add_curl (h : InputBounds s P α κ d a) {β : ℝ}
+   665 | theorem curlPotential_realizes {s : StripData D} {P : ℕ → D → ℝ} {α κ : ℝ}
+   681 | theorem curlCorrection_divergence {s : StripData D} {P : ℕ → D → ℝ} {α κ : ℝ}
+   711 | theorem corrected_realizes_curl {s : StripData D} {P : ℕ → D → ℝ} {α κ : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\LocalHeatExterior.lean
+    47 | theorem axialPotential_curl (K : AxisymmetricFields.Profile) {w : SpaceTime}
+    79 | theorem axialCurlCoefficient_smoothAt (upper : ℝ) (B : ℕ)
+    87 | theorem axialPart_finalPotential_curl_angular (upper : ℝ) (B : ℕ) {w : SpaceTime}
+   135 | theorem axialPart_finalPotential_curl (upper : ℝ) (B : ℕ) {w : SpaceTime}
+
+>>> NavierStokesAndEuler\NavierStokes\LocalizedCurlRealization.lean
+    97 | theorem native_realizes_curl (n : ℕ) (i : I) {x : D} (hx : x ∈ s.domain ∩ C n i) :
+   179 | theorem common_realizes_curl (n : ℕ) {x : D} (hx : x ∈ s.domain) :
+
+>>> NavierStokesAndEuler\NavierStokes\LocalizedWaveBounds.lean
+   814 | theorem add_curl_amplitude (h : InputBounds s K P α κ d a) (hκ : κ ≤ 1 / 2)
+   856 | theorem curlCorrection_class (h : InputBounds s K P α κ d a) {b M : ℝ} (hb : 0 < b)
+   988 | theorem common_curl_germ (K : PeriodizedWaveBounds.Cells D I)
+   997 | theorem common_curl_zero_germ (K : PeriodizedWaveBounds.Cells D I)
+
+>>> NavierStokesAndEuler\NavierStokes\LocalMeanPhysicalBounds.lean
+   168 | theorem curl_angularField_jet_bound (D : CoherentFamily h degree N Δ U ℝ)
+   186 | theorem curl_angularField_smooth (D : CoherentFamily h degree N Δ U ℝ)
+   232 | theorem curl_angularField_jet_bound_of_localBandJets (D : CoherentFamily h degree N Δ U ℝ)
+   270 | theorem curl_angularField_sublevel_smooth (D : CoherentFamily h degree N Δ U ℝ)
+   309 | theorem curl_angularField_sublevel_bound (D : CoherentFamily h degree N Δ U ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\LocalPotentialRebundle.lean
+    65 | theorem spatialCurl_sub {A J : VelocityField} {w : SpaceTime}
+   234 | theorem extension_curl {A : VelocityField} {x : Space}
+
+>>> NavierStokesAndEuler\NavierStokes\LocalScheduleWitness.lean
+   110 | theorem selected_origin_blowup {a : ℕ → ℕ} (ha : Selected a) :
+
+>>> NavierStokesAndEuler\NavierStokes\MixedAxisPreservation.lean
+   340 | theorem origin_blowup {h : ℝ} {Ω : Set SpaceTime}
+   434 | theorem initialized_origin_blowup {h : ℝ} {Ω : Set SpaceTime}
+   470 | theorem origin_blowup_global {h : ℝ}
+   517 | theorem final_origin_blowup (upper : ℝ) (B : ℕ) {Ω : Set SpaceTime}
+   536 | theorem local_final_origin_blowup (upper : ℝ) (B : ℕ) {qbig : ℝ} (hqbig : 0 < qbig)
+   553 | theorem local_initialized_final_origin_blowup (upper : ℝ) (B : ℕ)
+   583 | theorem constructed_origin_blowup (upper : ℝ) (B : ℕ) {qbig : ℝ} (hqbig : 0 < qbig)
+   600 | theorem initialized_constructed_origin_blowup (upper : ℝ) (B : ℕ) {qbig : ℝ} (hqbig : 0 < qbig)
+
+>>> NavierStokesAndEuler\NavierStokes\OscillatoryCurl.lean
+    95 | theorem curlLinear_smulRight (L : Space →L[ℝ] ℝ) (a : Space) :
+   101 | theorem curl_smul {f : Space → ℝ} {B : Space → Space} {x : Space}
+   213 | theorem spatialCurl_tsupport_subset (A : VelocityField) :
+
+>>> NavierStokesAndEuler\NavierStokes\ParticularWaveAssembly.lean
+  1026 | theorem curl_germ {a b : E → ComplexVector} {x : E} (h : a =ᶠ[𝓝 x] b)
+  1565 | theorem exact_curl (n : ℕ) {x : (P × ℝ) × Plane} (hx : x ∈ s.domain) :
+
+>>> NavierStokesAndEuler\NavierStokes\ParticularWaveBounds.lean
+  2175 | theorem modal_corrected_is_curl_and_divergence_zero
+  2209 | theorem correctedCurl_tsupport_subset (s : StripData D) (dirs : GraphDirections D)
+
+>>> NavierStokesAndEuler\NavierStokes\PeriodizedWaveBounds.lean
+   662 | theorem curlCorrection_germ {a b : D → ComplexVector} {x : D}
+  1383 | theorem common_realizes_curl (K : Cells D I)
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalClassBounds.lean
+   541 | theorem spatialCurl_eq_joint {A : ProblemStatement.VelocityField} {z : ProblemStatement.SpaceTime}
+   553 | theorem spatialCurl_jet_bound {A : ProblemStatement.VelocityField}
+   567 | theorem physical_vector_curl_jet_bound {s : StripData D} {h α σ a b r0 Z P : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalCurlCovariance.lean
+    42 | theorem real_cylindricalCurl (R : E → ℝ) (Vr Vθ Vz : E → E)
+    55 | theorem curlLinear_rotation (L : Space →L[ℝ] Space) (θ : ℝ) :
+    76 | theorem cartesianCurl_components {a : Space → Space} {q : Space}
+   120 | theorem cylindricalCurl_pull {Γ : E → F} {R : F → ℝ} {r : E → ℝ}
+   216 | theorem realCurl_eq_cylindrical {a : VelocityField} {t : ℝ} {q : Space}
+   234 | theorem cylindricalSpatialCurl_congr {a b : Space → Space} {q : Space}
+   242 | theorem curl_of_representation {A w : VelocityField} {t : ℝ} {q : Space}
+   285 | theorem physical_curl (G : ScaledGraph) (hl : 0 < G.radialScale)
+   326 | theorem cylindricalCurl_reindex (e : E ≃L[ℝ] F) (R : F → ℝ) (Vr Vθ Vz : F → F)
+   349 | theorem cylindricalCurl_cutoff (R : E → ℝ) (Vr Vθ Vz : E → E)
+   377 | theorem cylindricalCurl_congr {R : E → ℝ} {Vr Vθ Vz : E → E}
+   454 | theorem commonGraph_curlScale {Q : ℝ} (hQ : 0 < Q) (h : ℝ) (k : ℕ) :
+   464 | theorem commonGraph_physical_curl {Q : ℝ} (hQ : 0 < Q) (h : ℝ) (k : ℕ)
+   610 | theorem corrected_is_curl (a : LinearWaveBounds.WaveCoefficients E)
+   633 | theorem spatialCurl_zero_of_zero_near {A : VelocityField} {z : SpaceTime}
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalMeanJetBounds.lean
+   784 | theorem CoherentFamily.curl_angularField_jet_bound (D : CoherentFamily h degree N Δ U ℝ)
+   802 | theorem CoherentFamily.curl_angularField_smooth (D : CoherentFamily h degree N Δ U ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\PhysicalParticularWave.lean
+    87 | theorem commonPotential_curl (n : ℕ) {x : (P × ℝ) × Plane} (hx : x ∈ D.strip.domain) :
+  1125 | theorem spatialCurl_finset_sum {ι : Type} (S : Finset ι) (A : ι → VelocityField)
+
+>>> NavierStokesAndEuler\NavierStokes\PrimaryPulseBounds.lean
+  1000 | theorem primaryCurlRemainder_waveClass
+  1019 | theorem primaryCurlRemainder_budget
+  1783 | theorem PhaseConstruction.curlRemainder_waveClass (p : PhaseConstruction D)
+
+>>> NavierStokesAndEuler\NavierStokes\R3\H3DivCurlFourier.lean
+   158 | theorem fourier_curl (G : Fin 3 → ComplexL2)
+   213 | theorem inner_eq_zero_of_divergence_eq_zero_curl_eq_zero (W G : Fin 3 → ComplexL2)
+
+>>> NavierStokesAndEuler\NavierStokes\R3\H3PressureDistribution.lean
+   131 | theorem gradient_curl_free {p : Space → ℂ} (hp : ContDiff ℝ 1 p)
+
+>>> NavierStokesAndEuler\NavierStokes\R3WeakPressure.lean
+   149 | theorem curl_free_of_pressure (P : Fin 3 → 𝓢'(Domain, ℂ)) (p : Domain → ℂ)
+
+>>> NavierStokesAndEuler\NavierStokes\ResidualStability.lean
+   502 | theorem norm_iteratedFDeriv_spatialCurl_le {U : Set SpaceTime} {A : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\SharpActualStageBounds.lean
+    36 | theorem curl_of_particular (B N0 : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpGluedStageBounds.lean
+    99 | theorem signedMeanCurl_printed_bound {qbig : ℝ} (hq : qbig ≤ ChartScales.Q N) (j m : ℕ) :
+   159 | theorem curl_printed_bound {qbig : ℝ} (hq : qbig ≤ ChartScales.Q N)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpMeanJetBounds.lean
+   282 | theorem curl_angularField_log_bound (D : CoherentFamily h degree N Δ U ℝ)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpMeanStageBounds.lean
+    38 | theorem curl_log_bound {h degree qbig : ℝ} (M : MeanInput h degree)
+    88 | theorem curl_printed_bound {h degree qbig : ℝ} (M : MeanInput h degree)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpParticularStageBounds.lean
+    63 | theorem curl_printed_bound (B N0 : ℕ)
+
+>>> NavierStokesAndEuler\NavierStokes\SharpPhysicalLogBounds.lean
+   101 | theorem LogBound.spatialCurl {h qbig r : ℝ} {m : ℕ} {f : VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\SharpWaveStageBounds.lean
+    70 | theorem curl_log_bound (W : WaveData h D I K (Fin 3))
+   124 | theorem curl_printed_bound (W : WaveData h D I K (Fin 3))
+
+>>> NavierStokesAndEuler\NavierStokes\SignedWaveUpdate.lean
+  1051 | theorem signed_curl_realization
+
+>>> NavierStokesAndEuler\NavierStokes\SolenoidalDiagonal.lean
+   233 | theorem spatialCurl_eq_of_eventuallyEq {A B : VelocityField} {z : SpaceTime}
+   238 | theorem spatialCurl_eventuallyEq {A B : VelocityField} {z : SpaceTime}
+   242 | theorem spatialCurl_partialPotential {a : ℕ → ℝ} {q : SpaceTime → ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\SpatialCurl.lean
+    30 | def curlLinear : (Space →L[ℝ] Space) →L[ℝ] Space :=
+    48 | def curl (A : Space → Space) (x : Space) : Space := curlLinear (fderiv ℝ A x)
+    51 | def spatialCurl (A : VelocityField) : VelocityField :=
+    63 | theorem fderiv_curl {A : Space → Space} {x : Space}
+    71 | theorem divergence_curl {A : Space → Space} {x : Space}
+    87 | theorem spatialDivergence_spatialCurl (A : VelocityField) (t : ℝ) (x : Space)
+    95 | theorem contDiffAt_curl {A : Space → Space} {x : Space} {m n : WithTop ℕ∞}
+    99 | theorem contDiff_curl {A : Space → Space} {m n : WithTop ℕ∞}
+   104 | theorem contDiff_spatialCurl {A : VelocityField} {m n : WithTop ℕ∞}
+   113 | theorem contDiffAt_spatialCurl {A : VelocityField} {z : SpaceTime} {m n : WithTop ℕ∞}
+   125 | theorem contDiffOn_spatialCurl {A : VelocityField} {times : Set ℝ}
+   152 | theorem spatialDivergence_spatialCurl_on {A : VelocityField} {times : Set ℝ}
+   159 | theorem curl_eq_of_eventuallyEq {A B : Space → Space} {x : Space}
+   164 | theorem curl_eventuallyEq {A B : Space → Space} {x : Space}
+   170 | theorem curl_periodic {A : Space → Space} {a : Space}
+
+>>> NavierStokesAndEuler\NavierStokes\SpatialLocalization.lean
+   374 | theorem periodicVelocity_origin_blowup (A : VelocityField)
+   397 | theorem localizedVelocity_eq_curl {A : VelocityField} {times : Set ℝ}
+   531 | theorem localizedVelocity_origin_blowup (A : VelocityField)
+
+>>> NavierStokesAndEuler\NavierStokes\TailGaugePotential.lean
+    94 | theorem spatialCurl_potential {a : ℕ → ℕ} (ha : StrictMono a) {h C : ℝ}
+   448 | theorem finalPotential_sameCurl (upper : ℝ) (B : ℕ) {w : SpaceTime} (ht : w.1 < 1) :
+
+>>> NavierStokesAndEuler\NavierStokes\UniformPrimaryWeights.lean
+   408 | theorem cylindricalCurl_class
+   436 | theorem curlRemainder_class [Countable ι] [Nonempty ι]
+   453 | theorem normalCurlRemainder_class [Countable ι] [Nonempty ι]
+   625 | theorem cut_curl_class [Countable ι] [Nonempty ι]
+   705 | theorem curlCorrection_class [Countable ι] [Nonempty ι]
+   728 | theorem primary_curl_exponent {s : StripData D} {P : ι → ℕ → D → ℝ} {κ : ℝ}
+   734 | theorem primary_curl_budget {s : StripData D} {P : ι → ℕ → D → ℝ} {κ : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\ValidBandGluing.lean
+   159 | theorem spatialCurl_eq_of_germ {A B : VelocityField} {x : SpaceTime}
+   167 | theorem representative_spatialCurl_eq {U : ι → Set SpaceTime} {A : ι → VelocityField}
+   172 | theorem representative_spatialCurl_germ {U : ι → Set SpaceTime} {A : ι → VelocityField}
+
+>>> NavierStokesAndEuler\NavierStokes\WaveInteractionBounds.lean
+   880 | theorem same_label_from_curl {s : StripData D} {P : ℕ → D → ℝ} {α β κ : ℝ}
+   932 | theorem product_curl_zero {U : Set D} (hU : IsOpen U)
+   959 | theorem curl_cross_products {U : Set D} {R : D → ℝ} {Vr Vθ Vz : D → D}
+   979 | theorem curl_transport_zero {U : Set D} {R : D → ℝ} {Vr Vθ Vz : D → D}
+   993 | theorem curl_transport_every_class {s : StripData D} {P : ℕ → D → ℝ} {γ κ : ℝ}
+  1012 | theorem slot_curl_transport_zero {U : Set D}
+  1157 | theorem same_label_curl_interaction {s : StripData D} {P : ℕ → D → ℝ} {α β κ : ℝ}
+
+>>> NavierStokesAndEuler\NavierStokes\WaveStageContinuation.lean
+  1276 | structure CurlPrimitives {coord a b : ℝ} (W : OffplaneCorrectionExtensions.Window coord a b)

@@ -1,0 +1,42 @@
+{
+  "cluster_viii_71_80": {
+    "gwosc_catalog_check": {
+      "status": "verified_via_gwosc",
+      "verified_gps": {
+        "GW150914-v3": 1126259462.4,
+        "GW170814-v3": 1186741861.5,
+        "GW190521-v3": 1242442967.4
+      }
+    },
+    "gwtc_events_count": 15,
+    "bayesian_echo_selection": {
+      "ln_B_model_vs_mirror": 15.3682,
+      "ln_B_model_vs_GR": -0.3924,
+      "alpha_min_95_CL_at_R1": 1.0606
+    },
+    "lqc_bounce_forecast": {
+      "gamma": 0.237533,
+      "alpha": 1.0,
+      "rho_crit_planck": 0.409203,
+      "k_bounce_planck": 3.206931,
+      "k_break_planck": 0.054518,
+      "k_break_over_kbounce": 0.017,
+      "power_suppression_at_break": 0.4669,
+      "sample_parker_entropy": 0.290359,
+      "delta_n_T_lisa_band": 0.0054,
+      "modulation_at_k_ratios": {
+        "0.001": 1.0,
+        "0.017": 0.4669,
+        "0.1": 0.9878,
+        "1.0": 1.0
+      },
+      "parker_entropy_curve": {
+        "0.0": 0.0,
+        "0.01": 0.056102,
+        "0.082": 0.290359,
+        "0.25": 0.625503,
+        "1.0": 1.386294
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "cluster_iv_31_40": {
+    "hou_luo_monitored": {
+      "classic": {
+        "kappa": 0.0,
+        "first_elevated_step": null,
+        "first_critical_step": 1,
+        "chebyshev_violations": 0,
+        "active_core_frames": 120,
+        "final_bkm_integral": 45.7329,
+        "final_omega_max": 53.364,
+        "final_risk_index": 0.5947
+      },
+      "conformal": {
+        "kappa": 0.02,
+        "first_elevated_step": null,
+        "first_critical_step": 1,
+        "chebyshev_violations": 0,
+        "active_core_frames": 120,
+        "final_bkm_integral": 39.2057,
+        "final_omega_max": 38.8414,
+        "final_risk_index": 0.4885
+      }
+    },
+    "euler_vanishing_viscosity_38": {
+      "classic_euler": {
+        "kappa": 0.0,
+        "blowup_step": null,
+        "max_w": 236.534
+      },
+      "planck_euler": {
+        "kappa": 0.05,
+        "blowup_step": null,
+        "max_w": 142.034
+      }
+    },
+    "cma_es_near_blowup_40": {
+      "evaluations": 36,
+      "max_found_omega_sq": 81.92
+    }
+  }
+}

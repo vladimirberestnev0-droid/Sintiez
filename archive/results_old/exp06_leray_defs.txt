@@ -1,0 +1,369 @@
+================================================================================
+ FILE: NavierStokesMathlib/NavierStokesMathlib/Layer2_SpectralGalerkin/LerayAndPoisson/LerayFourierBridge.lean
+================================================================================
+   1 | import NavierStokesMathlib.Layer2_SpectralGalerkin.LerayAndPoisson.LerayProjectorConstructive
+   2 | import NavierStokesMathlib.Layer2_SpectralGalerkin.LerayAndPoisson.SpectralPoissonSolver
+   3 | open Real Finset BigOperators
+   4 | 
+   5 | namespace NavierStokesLerayFourierBridge
+   6 | 
+   7 | open NavierStokesSpectralPoissonWitness
+   8 | 
+   9 | /-- Синус-мода Фурье на кубе [0, L]³ -/
+  10 | noncomputable def fourierSinMode (L : ℝ) (k : Mode3) (x : Vec3) : ℝ :=
+  11 |   Real.sin (phaseAngle L k x)
+  12 | 
+  13 | /-- Спектральный коэффициент поправки давления для i-й компоненты проектора Лере:
+  14 |     p̂_{k, i} = (d̂_k · ξ_{k, i}) / |ξ_k|² при k ≠ 0, и 0 при k = 0 -/
+  15 | noncomputable def spectralPressureGradCoeff
+  16 |     (L : ℝ) (v : Vec3 → Vec3) (k : Mode3) (i : Fin 3) : ℝ :=
+  17 |   if k = 0 then 0 else
+  18 |     (fourierDivCoeff L v k * waveVec L k i) / laplaceEigenval L k
+  19 | 
+  20 | /-- Спектральное представление проектора Лере в пространстве коэффициентов Фурье:
+  21 |     вычитает из v_i(x) синус-ряд градиента давления с коэффициентами `spectralPressureGradCoeff` -/
+  22 | noncomputable def fourierLerayProj
+  23 |     (L : ℝ) (v : Vec3 → Vec3) (x : Vec3) (i : Fin 3) : ℝ :=
+  24 |   v x i - ∑' k : Mode3, spectralPressureGradCoeff L v k i * fourierSinMode L k x
+  25 | 
+  26 | /-- ЛЕММА 1 (Спектральное представление градиента потенциала давления):
+  27 |     Частная производная ∂_i (spectralPoissonSolver L v)(x) совпадает с синус-рядом
+  28 |     коэффициентов `spectralPressureGradCoeff` -/
+  29 | theorem grad_spectralPoissonSolver_eq_fourier_series
+  30 |     (L : ℝ) (hL : 0 < L) (v : Vec3 → Vec3)
+  31 |     (hv : SpectralH2Divergence L v) (x : Vec3) (i : Fin 3) :
+  32 |     NavierStokesLerayConstructive.gradScalar (spectralPoissonSolver L v) x i =
+  33 |       ∑' k : Mode3, spectralPressureGradCoeff L v k i * fourierSinMode L k x := by
+  34 |   unfold NavierStokesLerayConstructive.gradScalar
+  35 |   change partialDeriv i (spectralPoissonSolver L v) x = _
+  36 |   rw [partialDeriv_spectralPoissonSolver L hL v hv i x]
+  37 |   refine tsum_congr (fun k => ?_)
+  38 |   by_cases hk : k = 0
+  39 |   · simp [hk, spectralPressureGradCoeff]
+  40 |   · simp only [hk, ↓reduceIte, spectralPressureGradCoeff, fourierSinMode]
+  41 |     ring
+  42 | 
+  43 | /-- ГЛАВНАЯ ТЕОРЕМА МОСТА (Эквивалентность физического и фурье-спектрального проекторов Лере):
+  44 |     Для любого поля v с H²-регулярностью дивергенции оператор `explicitLerayProj`,
+  45 |     построенный по `spectralCubePoissonSolver`, поточечно тождествен `fourierLerayProj` -/
+  46 | theorem explicitLeray_eq_fourierLeray
+  47 |     (L : ℝ) (hL : 0 < L) (v : Vec3 → Vec3)
+  48 |     (hv : SpectralH2Divergence L v) (x : Vec3) (i : Fin 3) :
+  49 |     NavierStokesLerayConstructive.explicitLerayProj (spectralPoissonSolver L) v x i =
+  50 |       fourierLerayProj L v x i := by
+  51 |   unfold NavierStokesLerayConstructive.explicitLerayProj fourierLerayProj
+  52 |   rw [grad_spectralPoissonSolver_eq_fourier_series L hL v hv x i]
+  53 | 
+  54 | /-- СЛЕДСТВИЕ 1 (Абсолютная суммируемость градиентной поправки Лере в пространстве Фурье):
+  55 |     Ряд коэффициентов поправки давления сходится абсолютно при hv : SpectralH2Divergence L v -/
+  56 | theorem summable_spectralPressureGradCoeff
+  57 |     (L : ℝ) (hL : 0 < L) (v : Vec3 → Vec3)
+  58 |     (hv : SpectralH2Divergence L v) (i : Fin 3) :
+  59 |     Summable (fun k : Mode3 => |spectralPressureGradCoeff L v k i|) := by
+  60 |   have h_abs := summable_abs_fourierDivCoeff L v hv
+  61 |   refine Summable.of_nonneg_of_le (fun _ => abs_nonneg _) (fun k => ?_)
+  62 |     (h_abs.mul_left (L / (2 * Real.pi)))
+  63 |   by_cases hk : k = 0
+  64 |   · simp [spectralPressureGradCoeff, hk]; positivity
+  65 |   · simp only [spectralPressureGradCoeff, hk, ↓reduceIte]
+  66 |     have h_b := coeff_mul_wave_le_bound L hL v k hk i
+  67 |     have h_eq : |(fourierDivCoeff L v k * waveVec L k i) / laplaceEigenval L k| =
+  68 | 
+  69 |         |fourierDivCoeff L v k / laplaceEigenval L k| * |waveVec L k i| := by
+  70 |       rw [mul_div_right_comm, abs_mul]
+  71 |     rw [h_eq]
+  72 |     exact h_b
+  73 | 
+  74 | /-- СЛЕДСТВИЕ 2 (Соленоидальность спектрального проектора `fourierLerayProj` на кубе [0, L]³):
+  75 |     Следует напрямую из моста `explicitLeray_eq_fourierLeray` и `spectralLeray_projects_to_solenoidal` -/
+  76 | theorem fourierLeray_projects_to_solenoidal
+  77 |     (L : ℝ) (hL : 0 < L) (v : Vec3 → Vec3)
+  78 |     (hv_c1 : ContDiff ℝ 1 v) (hv_h2 : SpectralH2Divergence L v)
+  79 |     (x : Vec3) (hx : x ∈ Cube3 L) :
+  80 |     NavierStokesLerayConstructive.div (fourierLerayProj L v) x = 0 := by
+  81 |   have h_fn : fourierLerayProj L v =
+  82 |       NavierStokesLerayConstructive.explicitLerayProj (spectralPoissonSolver L) v := by
+  83 |     ext y j
+  84 |     exact (explicitLeray_eq_fourierLeray L hL v hv_h2 y j).symm
+  85 |   rw [h_fn]
+  86 |   exact NavierStokesLerayConstructive.spectralLeray_projects_to_solenoidal L hL v hv_c1 hv_h2 x hx
+  87 | 
+  88 | /-- СЛЕДСТВИЕ 3 (Обнуление коэффициентов поправки давления на соленоидальных полях) -/
+  89 | theorem spectralPressureGradCoeff_eq_zero_of_solenoidal
+  90 |     (L : ℝ) (v : Vec3 → Vec3)
+  91 |     (h_div : ∀ x ∈ Cube3 L, NavierStokesSpectralPoissonWitness.div v x = 0)
+  92 |     (k : Mode3) (i : Fin 3) :
+  93 |     spectralPressureGradCoeff L v k i = 0 := by
+  94 |   unfold spectralPressureGradCoeff
+  95 |   split_ifs
+  96 |   · rfl
+  97 |   · rw [fourierDivCoeff_zero_of_solenoidal L v h_div k, zero_mul, zero_div]
+  98 | 
+  99 | /-- Вспомогательное тождество: определения `div` в обоих модулях совпадают по определению (`rfl`) -/
+ 100 | lemma div_constructive_eq_witness (w : Vec3 → Vec3) (x : Vec3) :
+ 101 |     NavierStokesLerayConstructive.div w x = NavierStokesSpectralPoissonWitness.div w x :=
+ 102 |   rfl
+ 103 | 
+ 104 | /-- СЛЕДСТВИЕ 4 (Идемпотентность фурье-спектрального проектора Лере):
+ 105 |     ℙ_Fourier(ℙ_Fourier(v)) = ℙ_Fourier(v) для любого C¹-поля v с H²-регулярностью дивергенции -/
+ 106 | theorem fourierLeray_idem
+ 107 |     (L : ℝ) (hL : 0 < L) (v : Vec3 → Vec3)
+ 108 |     (hv_c1 : ContDiff ℝ 1 v) (hv_h2 : SpectralH2Divergence L v)
+ 109 |     (x : Vec3) (i : Fin 3) :
+ 110 |     fourierLerayProj L (fourierLerayProj L v) x i = fourierLerayProj L v x i := by
+ 111 |   have h_div : ∀ y ∈ Cube3 L,
+ 112 |       NavierStokesSpectralPoissonWitness.div (fourierLerayProj L v) y = 0 := by
+ 113 |     intro y hy
+ 114 |     rw [← div_constructive_eq_witness]
+ 115 |     exact fourierLeray_projects_to_solenoidal L hL v hv_c1 hv_h2 y hy
+ 116 |   have h_coeff : ∀ k : Mode3,
+ 117 |       spectralPressureGradCoeff L (fourierLerayProj L v) k i = 0 :=
+ 118 |     fun k => spectralPressureGradCoeff_eq_zero_of_solenoidal L (fourierLerayProj L v) h_div k i
+ 119 |   calc fourierLerayProj L (fourierLerayProj L v) x i
+ 120 |       = fourierLerayProj L v x i -
+ 121 |           ∑' k : Mode3, spectralPressureGradCoeff L (fourierLerayProj L v) k i * fourierSinMode L k x := rfl
+ 122 |     _ = fourierLerayProj L v x i - ∑' k : Mode3, 0 * fourierSinMode L k x := by
+ 123 |           simp only [h_coeff]
+ 124 |     _ = fourierLerayProj L v x i := by
+ 125 |           simp
+ 126 | 
+ 127 | end NavierStokesLerayFourierBridge
+ 128 | 
+ 129 | #print axioms NavierStokesLerayFourierBridge.explicitLeray_eq_fourierLeray
+ 130 | #print axioms NavierStokesLerayFourierBridge.fourierLeray_projects_to_solenoidal
+ 131 | #print axioms NavierStokesLerayFourierBridge.fourierLeray_idem
+================================================================================
+ FILE: NavierStokesMathlib/NavierStokesMathlib/Layer2_SpectralGalerkin/LerayAndPoisson/LerayProjectorConstructive.lean
+================================================================================
+   1 | import Mathlib.Data.Real.Basic
+   2 | import NavierStokesMathlib.Layer2_SpectralGalerkin.LerayAndPoisson.SpectralPoissonSolver
+   3 | import Mathlib.Analysis.Calculus.FDeriv.Basic
+   4 | import Mathlib.Analysis.Calculus.FDeriv.Symmetric
+   5 | import Mathlib.Analysis.Calculus.ContDiff.Basic
+   6 | import Mathlib.Tactic.Ring
+   7 | 
+   8 | open ContinuousLinearMap
+   9 | 
+  10 | namespace NavierStokesLerayConstructive
+  11 | 
+  12 | abbrev Vec3 := Fin 3 → ℝ
+  13 | 
+  14 | noncomputable def basisVec (i : Fin 3) : Vec3 :=
+  15 |   Pi.single i 1
+  16 | 
+  17 | noncomputable def partialDeriv (i : Fin 3) (f : Vec3 → ℝ) (x : Vec3) : ℝ :=
+  18 |   fderiv ℝ f x (basisVec i)
+  19 | 
+  20 | noncomputable def partialVec (i j : Fin 3) (v : Vec3 → Vec3) (x : Vec3) : ℝ :=
+  21 |   partialDeriv i (fun y => v y j) x
+  22 | 
+  23 | /-- Градиент скалярного потенциала давления ∇ψ -/
+  24 | noncomputable def gradScalar (ψ : Vec3 → ℝ) (x : Vec3) : Vec3 :=
+  25 |   fun i => partialDeriv i ψ x
+  26 | 
+  27 | /-- 3D-дивергенция векторного поля: div v = ∂₀ v₀ + ∂₁ v₁ + ∂₂ v₂ -/
+  28 | noncomputable def div (v : Vec3 → Vec3) (x : Vec3) : ℝ :=
+  29 |   partialVec 0 0 v x + partialVec 1 1 v x + partialVec 2 2 v x
+  30 | 
+  31 | /-- 3D-лапласиан скалярного потенциала: Δψ = ∂₀²ψ + ∂₁²ψ + ∂₂²ψ -/
+  32 | noncomputable def laplacianScalar (ψ : Vec3 → ℝ) (x : Vec3) : ℝ :=
+  33 |   partialDeriv 0 (partialDeriv 0 ψ) x +
+  34 |   partialDeriv 1 (partialDeriv 1 ψ) x +
+  35 |   partialDeriv 2 (partialDeriv 2 ψ) x
+  36 | 
+  37 | -- ============================================================================
+  38 | -- 1. КОНСТРУКТИВНОЕ ОПРЕДЕЛЕНИЕ ПРОЕКТОРА ЛЕРЕ — ГЕЛЬМГОЛЬЦА ℙ(v) = v - ∇ψ
+  39 | -- ============================================================================
+  40 | 
+  41 | /-- Явная формула проектора Лере: вычитает градиентный потенциал давления ∇ψ из поля v -/
+  42 | noncomputable def explicitLerayProj
+  43 |     (poissonSolver : (Vec3 → Vec3) → (Vec3 → ℝ))
+  44 |     (v : Vec3 → Vec3) (x : Vec3) : Vec3 :=
+  45 |   fun i => v x i - gradScalar (poissonSolver v) x i
+  46 | 
+  47 | lemma partialDeriv_sub
+  48 |     (i : Fin 3) (f g : Vec3 → ℝ) (x : Vec3)
+  49 |     (hf : DifferentiableAt ℝ f x) (hg : DifferentiableAt ℝ g x) :
+  50 |     partialDeriv i (fun y => f y - g y) x = partialDeriv i f x - partialDeriv i g x := by
+  51 |   unfold partialDeriv
+  52 |   have h_sub : fderiv ℝ (fun y => f y - g y) x = fderiv ℝ f x - fderiv ℝ g x :=
+  53 |     (hf.hasFDerivAt.sub hg.hasFDerivAt).fderiv
+  54 |   rw [h_sub, sub_apply]
+  55 | 
+  56 | lemma partialScalar_differentiable
+  57 |     (i : Fin 3) (ψ : Vec3 → ℝ) (hψ : ContDiff ℝ 2 ψ) (x : Vec3) :
+  58 |     DifferentiableAt ℝ (partialDeriv i ψ) x := by
+  59 |   let eval_i : (Vec3 →L[ℝ] ℝ) →L[ℝ] ℝ := ContinuousLinearMap.apply ℝ ℝ (basisVec i)
+  60 |   have h_diff_fderiv : DifferentiableAt ℝ (fderiv ℝ ψ) x :=
+  61 |     ((hψ.fderiv_right (m := 1) le_rfl).differentiable one_ne_zero).differentiableAt
+  62 |   exact eval_i.differentiableAt.comp x h_diff_fderiv
+  63 | 
+  64 | /-- ТЕОРЕМА 1 (Тождество векторного анализа div(∇ψ) = Δψ):
+  65 |     Дивергенция градиента любого C²-гладкого скалярного потенциала равна его лапласиану -/
+  66 | theorem div_grad_eq_laplacian (ψ : Vec3 → ℝ) (x : Vec3) :
+  67 |     div (gradScalar ψ) x = laplacianScalar ψ x := by
+  68 |   unfold div partialVec gradScalar laplacianScalar
+  69 |   rfl
+  70 | 
+  71 | /-- ТЕОРЕМА 2 (Тождество div(v - ∇ψ) = div v - Δψ для C¹-поля v и C²-потенциала ψ) -/
+  72 | theorem div_sub_grad_eq
+  73 |     (v : Vec3 → Vec3) (ψ : Vec3 → ℝ)
+  74 |     (hv : ContDiff ℝ 1 v) (hψ : ContDiff ℝ 2 ψ) (x : Vec3) :
+  75 |     div (fun y i => v y i - gradScalar ψ y i) x = div v x - laplacianScalar ψ x := by
+  76 |   unfold div partialVec
+  77 |   have hv_diff : ∀ j : Fin 3, DifferentiableAt ℝ (fun y => v y j) x := by
+  78 |     intro j
+  79 |     exact (((contDiff_apply ℝ ℝ j).comp hv).differentiable one_ne_zero).differentiableAt
+  80 |   have h0 := partialDeriv_sub 0 (fun y => v y 0) (fun y => gradScalar ψ y 0) x
+  81 |     (hv_diff 0) (partialScalar_differentiable 0 ψ hψ x)
+  82 |   have h1 := partialDeriv_sub 1 (fun y => v y 1) (fun y => gradScalar ψ y 1) x
+  83 |     (hv_diff 1) (partialScalar_differentiable 1 ψ hψ x)
+  84 |   have h2 := partialDeriv_sub 2 (fun y => v y 2) (fun y => gradScalar ψ y 2) x
+  85 |     (hv_diff 2) (partialScalar_differentiable 2 ψ hψ x)
+  86 |   rw [h0, h1, h2]
+  87 |   unfold gradScalar laplacianScalar
+  88 |   ring
+  89 | 
+  90 | /-- Структура регулярности оператора Пуассона Δ⁻¹ на кубе [0, L]³:
+  91 |     Для любого C¹-поля v возвращает C²-потенциал ψ = Δ⁻¹(div v) такой, что:
+  92 |     1) Δψ(x) = div v(x) внутри куба
+  93 |     2) Если div v = 0, то ψ = 0 (единственность гармонической функции с нулевыми граничными условиями) -/
+  94 | structure CubePoissonSolver
+  95 |     (Cube : Set Vec3)
+  96 |     (poissonSolver : (Vec3 → Vec3) → (Vec3 → ℝ)) : Prop where
+  97 |   solver_smooth : ∀ v : Vec3 → Vec3, ContDiff ℝ 1 v → ContDiff ℝ 2 (poissonSolver v)
+  98 |   solves_poisson : ∀ (v : Vec3 → Vec3) (x : Vec3),
+  99 |     ContDiff ℝ 1 v → x ∈ Cube → laplacianScalar (poissonSolver v) x = div v x
+ 100 |   zero_on_solenoidal : ∀ v : Vec3 → Vec3,
+ 101 |     (∀ x ∈ Cube, div v x = 0) → poissonSolver v = 0
+ 102 | 
+ 103 | /-- ГЛАВНАЯ ТЕОРЕМА 3 (Конструктивное доказательство соленоидальности проектора Лере):
+ 104 |     Построенный оператор `explicitLerayProj poissonSolver` строго удовлетворяет
+ 105 |     главному свойству из `MasterTheoremV3`: div(ℙ(v))(x) = 0 в каждой точке куба! -/
+ 106 | theorem explicitLeray_projects_to_solenoidal
+ 107 |     (Cube : Set Vec3)
+ 108 |     (poissonSolver : (Vec3 → Vec3) → (Vec3 → ℝ))
+ 109 |     (h_solver : CubePoissonSolver Cube poissonSolver)
+ 110 |     (v : Vec3 → Vec3) (hv : ContDiff ℝ 1 v) (x : Vec3) (hx : x ∈ Cube) :
+ 111 |     div (explicitLerayProj poissonSolver v) x = 0 := by
+ 112 |   unfold explicitLerayProj
+ 113 |   rw [div_sub_grad_eq v (poissonSolver v) hv (h_solver.solver_smooth v hv) x,
+ 114 |       h_solver.solves_poisson v x hv hx,
+ 115 |       sub_self]
+ 116 | 
+ 117 | /-- ТЕОРЕМА 4 (Неподвижность бездивергентных полей: div ω = 0 ⟹ ℙ(ω) = ω) -/
+ 118 | theorem explicitLeray_fixes_solenoidal
+ 119 |     (Cube : Set Vec3)
+ 120 |     (poissonSolver : (Vec3 → Vec3) → (Vec3 → ℝ))
+ 121 |     (h_solver : CubePoissonSolver Cube poissonSolver)
+ 122 |     (ω : Vec3 → Vec3) (h_div : ∀ x ∈ Cube, div ω x = 0) :
+ 123 |     explicitLerayProj poissonSolver ω = ω := by
+ 124 |   ext x i
+ 125 |   unfold explicitLerayProj gradScalar partialDeriv
+ 126 |   rw [h_solver.zero_on_solenoidal ω h_div]
+ 127 |   simp [fderiv_zero]
+ 128 | 
+ 129 | /-- ТЕОРЕМА 5 (Спектральная соленоидальность проектора Лере на кубе [0, L]³):
+ 130 |     Для любого C¹-поля `v` с H²-регулярностью дивергенции явный спектральный проектор Лере
+ 131 |     `explicitLerayProj (spectralPoissonSolver L) v` строго бездивергентен внутри куба! -/
+ 132 | theorem spectralLeray_projects_to_solenoidal
+ 133 |     (L : ℝ) (hL : 0 < L)
+ 134 |     (v : Vec3 → Vec3) (hv_c1 : ContDiff ℝ 1 v)
+ 135 |     (hv_h2 : NavierStokesSpectralPoissonWitness.SpectralH2Divergence L v)
+ 136 |     (x : Vec3) (hx : x ∈ NavierStokesSpectralPoissonWitness.Cube3 L) :
+ 137 |     div (explicitLerayProj (NavierStokesSpectralPoissonWitness.spectralPoissonSolver L) v) x = 0 := by
+ 138 |   have h_sol := NavierStokesSpectralPoissonWitness.spectralCubePoissonSolver L hL
+ 139 |   unfold explicitLerayProj
+ 140 |   rw [div_sub_grad_eq v (NavierStokesSpectralPoissonWitness.spectralPoissonSolver L v)
+ 141 |         hv_c1 (h_sol.solver_smooth v hv_h2) x]
+ 142 |   have h_lap : laplacianScalar (NavierStokesSpectralPoissonWitness.spectralPoissonSolver L v) x = div v x :=
+ 143 |     h_sol.solves_poisson v x hv_h2 hx
+ 144 |   rw [h_lap, sub_self]
+ 145 | 
+ 146 | /-- ТЕОРЕМА 6 (Неподвижность соленоидальных полей для спектрального проектора Лере):
+ 147 |     Если `div ω = 0` на `[0, L]³`, то `explicitLerayProj (spectralPoissonSolver L) ω = ω`. -/
+ 148 | theorem spectralLeray_fixes_solenoidal
+ 149 |     (L : ℝ) (hL : 0 < L)
+ 150 |     (ω : Vec3 → Vec3)
+ 151 |     (h_div : ∀ x ∈ NavierStokesSpectralPoissonWitness.Cube3 L, div ω x = 0) :
+ 152 |     explicitLerayProj (NavierStokesSpectralPoissonWitness.spectralPoissonSolver L) ω = ω := by
+ 153 |   have h_sol := NavierStokesSpectralPoissonWitness.spectralCubePoissonSolver L hL
+ 154 |   ext x i
+ 155 |   unfold explicitLerayProj gradScalar partialDeriv
+ 156 |   rw [h_sol.zero_on_solenoidal ω h_div]
+ 157 |   simp [fderiv_zero]
+ 158 | end NavierStokesLerayConstructive
+ 159 | 
+ 160 | #print axioms NavierStokesLerayConstructive.explicitLeray_projects_to_solenoidal
+ 161 | #print axioms NavierStokesLerayConstructive.explicitLeray_fixes_solenoidal
+ 162 | #eval IO.println "✅ МОСТ ПРОЕКТОРА ЛЕРЕ ЗАМКНУТ: Явный оператор ℙ(v) = v - ∇Δ⁻¹(div v) и div(ℙv) = 0 доказаны без sorry!"
+================================================================================
+ FILE: NavierStokesAndEuler/Euler/CompactProjectedPairing.lean
+================================================================================
+   1 | import Euler.OrdinaryHelmholtzField
+   2 | 
+   3 | /-!
+   4 | # Pairing the projected Euler right-hand side
+   5 | 
+   6 | A solenoidal `L²` test field removes the Helmholtz projection from the
+   7 | Euler right-hand side. For a smooth divergence-free test field, this gives
+   8 | the ordinary spatial integral against advection. Compactly supported smooth
+   9 | tests automatically satisfy the required `L²` assumption.
+  10 | -/
+  11 | 
+  12 | noncomputable section
+  13 | 
+  14 | open MeasureTheory InnerProductSpace EulerSmoothLimit EulerLpTranslation
+  15 |   EulerLpTranslation.SmoothL2Field EulerMeanSolenoidal EulerOrdinarySobolev
+  16 |   EulerVectorCalculus
+  17 | open scoped ContDiff
+  18 | 
+  19 | namespace EulerCompactProjectedPairing
+  20 | 
+  21 | /-- The Helmholtz projection can be removed in a solenoidal pairing. -/
+  22 | theorem inner_solenoidalProjection (φ b : L2) (hφ : φ ∈ solenoidalSpace) :
+  23 |     ⟪φ, solenoidalProjection b⟫_ℝ = ⟪φ, b⟫_ℝ := by
+  24 |   have hz := pressure_pairing_zero (sub_solenoidalProjection_mem_gradient b) hφ
+  25 |   rw [real_inner_comm, inner_sub_right] at hz
+  26 |   exact (sub_eq_zero.mp hz).symm
+  27 | 
+  28 | /-- A solenoidal test sees precisely negative advection in the projected
+  29 | Euler right-hand side. -/
+  30 | theorem inner_projectedRhs (φ : L2) (hφ : φ ∈ solenoidalSpace)
+  31 |     (A : SmoothL2Field Space) :
+  32 |     ⟪φ, (projectedRhs A).toLp⟫_ℝ = -⟪φ, (advectionField A A).toLp⟫_ℝ := by
+  33 |   rw [projectedRhs_toLp, inner_neg_right, inner_solenoidalProjection _ _ hφ]
+  34 | 
+  35 | /-- Integral form of the projected pairing for an arbitrary solenoidal
+  36 | `L²` representative. -/
+  37 | theorem inner_projectedRhs_eq_integral (φ : Space → Space)
+  38 |     (hLp : MemLp φ 2 (volume : Measure Space))
+  39 |     (hφ : hLp.toLp φ ∈ solenoidalSpace) (A : SmoothL2Field Space) :
+  40 |     ⟪hLp.toLp φ, (projectedRhs A).toLp⟫_ℝ =
+  41 |       -∫ x, ⟪φ x, fderiv ℝ A.field x (A.field x)⟫_ℝ := by
+  42 |   rw [inner_projectedRhs _ hφ, MeasureTheory.L2.inner_def]
+  43 |   congr 1
+  44 |   apply integral_congr_ae
+  45 |   filter_upwards [hLp.coeFn_toLp, (advectionField A A).toLp_ae] with x hφx hAx
+  46 |   rw [hφx, hAx, advectionField_field]
+  47 | 
+  48 | /-- Smooth divergence-free `L²` tests remove the pressure projection. -/
+  49 | theorem smooth_inner_projectedRhs_eq_integral (φ : Space → Space)
+  50 |     (hs : ContDiff ℝ ∞ φ) (hLp : MemLp φ 2 (volume : Measure Space))
+  51 |     (hdiv : ∀ x, divergence φ x = 0) (A : SmoothL2Field Space) :
+  52 |     ⟪hLp.toLp φ, (projectedRhs A).toLp⟫_ℝ =
+  53 |       -∫ x, ⟪φ x, fderiv ℝ A.field x (A.field x)⟫_ℝ :=
+  54 |   inner_projectedRhs_eq_integral φ hLp (smooth_mem_solenoidal φ hs hLp hdiv) A
+  55 | 
+  56 | /-- In particular, every compactly supported smooth divergence-free test
+  57 | has the projected Euler pairing required by the Comparator bridge. -/
+  58 | theorem compact_inner_projectedRhs_eq_integral (φ : Space → Space)
+  59 |     (hs : ContDiff ℝ ∞ φ) (hc : HasCompactSupport φ)
+  60 |     (hdiv : ∀ x, divergence φ x = 0) (A : SmoothL2Field Space) :
+  61 |     ⟪(hs.continuous.memLp_of_hasCompactSupport hc).toLp φ,
+  62 |         (projectedRhs A).toLp⟫_ℝ =
+  63 |       -∫ x, ⟪φ x, fderiv ℝ A.field x (A.field x)⟫_ℝ :=
+  64 |   smooth_inner_projectedRhs_eq_integral φ hs
+  65 |     (hs.continuous.memLp_of_hasCompactSupport hc) hdiv A
+  66 | 
+  67 | end EulerCompactProjectedPairing

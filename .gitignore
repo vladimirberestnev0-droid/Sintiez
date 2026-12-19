@@ -1,0 +1,27 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyd
+*.egg-info/
+.ipynb_checkpoints/
+
+# Lean 4 build caches & external cloned repositories
+.lake/
+lean_proofs/
+
+# Compiled binaries & oversized raw logs
+*.exe
+*.dll
+*.so
+*.dylib
+*.mat
+*.log
+.vscode/
+experiments/results/exp81_90_benchmark_v3_2.jsonl
+# Embedded third-party git repos & large binary archives
+cfd_solvers/*/
+*.npy
+*.zarr/
+archive/results_old/exp81_90_benchmark_v3.jsonl

@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use the Sintiez platform, formal Lean 4 bridges, or Lean4-PDE-Benchmark v3.2, please cite it as below."
+title: "Sintiez: Formally Verified Conformal-Planck Regularization and Multi-Physics PDE Synthesis in Lean 4"
+version: "3.2.0"
+date-released: "2026-12-19"
+authors:
+  - name: "Sintiez Research Group"
+keywords:
+  - Lean 4
+  - Navier-Stokes Equations
+  - Formal Verification
+  - Conformal Regularization
+  - Computational Fluid Dynamics
+  - Loop Quantum Cosmology
+license: "MIT"

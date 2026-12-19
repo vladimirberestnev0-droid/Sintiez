@@ -1,0 +1,32 @@
+{
+  "experiment": "Real JHTDB 32^3 Cutout (isotropic1024coarse, t=500, Re_lambda=433)",
+  "jhtdb_field_stats": {
+    "max_vorticity_Linf": 36.453,
+    "rms_vorticity": 10.949,
+    "max_strain_rate": 33.011
+  },
+  "vorticity_singularity_monitor": {
+    "status": "LAMINAR_STABLE",
+    "omega_max": 36.45287,
+    "enstrophy": 0.24337,
+    "dE_dt": 0.0,
+    "bkm_integral": 0.07291,
+    "core_fraction": 0.0,
+    "chebyshev_limit": 0.01199,
+    "risk_index": 0.36453
+  },
+  "apriori_les_subgrid_transfer": {
+    "mean_Pi_DNS": 0.002954,
+    "mean_Pi_Smagorinsky": 0.006098,
+    "pearson_corr_Smagorinsky": 0.8684,
+    "pearson_corr_Conformal": 0.7403
+  },
+  "uv_closure_audit": {
+    "name": "JHTDB_Conformal_LES",
+    "status": "PASS (CERTIFIED STABLE)",
+    "ir_phi_at_0": 1.0,
+    "min_phi_sq": 1.0,
+    "uv_ratio_min": 1.0,
+    "pass_all": true
+  }
+}

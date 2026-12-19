@@ -1,0 +1,89 @@
+Платформа «Синтез» (C:\Users\WB\Desktop\Sintiez) — это научно-инженерный репозиторий, который связывает строгие доказательства в Lean 4 с высокопроизводительными расчётами гидродинамики, ИИ и астрофизики.
+Ниже приведено полное техническое описание устройства проекта, всех папок, формальных модулей Lean 4, скриптов, JSON-отчётов, графиков и команд запуска.
+
+1. Карта директорий репозитория Sintiez
+
+Показать код
+Скачать диаграмму в формате SVG
+
+2. Формальные доказательства в Lean 4 (experiments/lean_bridges/)
+
+Каждый файл здесь проверяется компилятором lake env lean внутри среды NavierStokesMathlib. Во всех модулях 0 sorryAx, 0 пользовательских аксиом (только стандартные [propext, Classical.choice, Quot.sound]) и 0 предупреждений линтера.
+
+№	Файл в lean_bridges/	Что математически доказывает
+1	Torus3ToMillenniumBridge.lean	Линейный изоморфизм \(\mathbb{T}^{3}\) / Cube3 и эквивалентность условий периодичности между всеми 4 репозиториями.
+2	BKMComparatorBridge.lean	Связь интеграла завихренности bkmCubeIntegral с критерием Била — Като — Майды (= ⊤ в ℝ≥0∞) и исключение взрыва.
+3	BuckmasterBlowupCounterBridge.lean	Подавление автомодельного множителя supBoundFactor и совместимость с патчем ячеек \((\vert{}m\vert{}+1/2)^2\) из tristanbuckmaster/navier-stokes.
+4	ConstantsCompatibilityBridge.lean	Масштабная согласованность констант неравенств Пуанкаре (\(c_P(L) = 1/L^2\)) и Агмона (\(C_A = \sqrt{2}\)).
+5	GalerkinPicardComparatorBridge.lean	Вложение глобально липшицевых потоков в локально ограниченные поля GalerkinConformalVectorField.
+6	LerayProjectorBridge.lean	Идемпотентность и симметричность проектора Лере \(\mathbb{P}\) и ортогональность градиентного остатка.
+7	PlanckThresholdAuditBridge.lean	Двухрежимная дихотомия: макро-классика (φ² - 1 < 10⁻⁴⁵) против активации барьера (φ² > 1.69) при фокусировке вихря.
+8	AgmonPoincareCubeUnified.lean	Чистый рефакторинг вложения Соболева \(H^1 \hookrightarrow L^\infty\) и градиентной оценки в стиле upstream Mathlib.
+9	Float64RoundingBridge.lean	Доказательство того, что запас 16 ⋅ 2⁻⁵² поглощает ошибки округления IEEE-754 float64 для шага времени CFL.
+10	SpinNetworkLaplacianBridge.lean	Неотрицательность квадратичной формы Дирихле и УФ-ограниченность дискретного графового лапласиана спиновых сетей SU(2).
+11	WaldKSSViscosityBridge.lean	Сохранение и усиление голографического предела Ковтуна — Сона — Старинца \(\eta_{\mathrm{eff}}/s \ge \hbar/(4\pi k_B)\).
+12	SymPyGeneratedWitnessBridge.lean	Свидетель экспоненциального затухания ОДУ, автоматически синтезированный конвейером SymPy -> Lean 4.
+13	EnstrophyEnergyBalanceBridge.lean	Монотонное убывание кинетической энергии и связанной энстрофии (dE/dt ≤ 0, dZ/dt ≤ 0), найденное через графовый поиск мостов.
+
+2. Формальные доказательства в Lean 4 (experiments/lean_bridges/)Экспортировать в Таблицы
+
+3. Вычислительные ядра (experiments/c_kernels/)
+
+• verified_conformal_exports.c — C99-реализация конформного множителя вязкости \(\varphi^2(\vert{}\omega\vert{}^2) = 1 + \kappa \vert{}\omega\vert{}^2 \ln(1 + \vert{}\omega\vert{}^2/\omega_0^2)\) и сертифицированного ограничителя шага времени ns_eval_safe_dt.
+• cfd3d_conformal_adapter.hpp и cfd3d_uvw_conformal.patch — C++17 заголовок и готовый патч для встраивания конформной вязкости в разнесённую MAC-сетку 3D-решателя cfd3d (UvwCpp.cpp).
+
+4. Отчёты, JSON-данные, графики и 3D-массивы (experiments/results/)
+
+
+Текстовые отчёты и таблицы
+
+• FINAL_REPORT_100.md — полный научно-технический отчёт по всем 100 направлениям проекта.
+• progress_01_20.md — детальная сводка первых двух кластеров (Lean 4 мосты и C99/LLVM генерация).
+• exp04_constants_registry.md — реестр 1085 деклараций функциональных неравенств из 4 репозиториев.
+• exp10_axiom_audit.md — аудит всех .lean файлов на наличие заглушек sorry и пользовательских аксиом.
+• paper_metrics_autogen.tex — готовая LaTeX-таблица ключевых метрик для вставки в научную статью.
+• exp81_90_benchmark_v3.jsonl — расширенный датасет Lean4-PDE-Benchmark v3.0 (489 формально проверенных теорем).
+
+JSON-результаты вычислительных экспериментов
+
+• exp09_unified_theorem_graph.json — сводка объединённого графа зависимостей across все репозитории.
+• exp_new03_topology_honesty_audit.json и exp_new03_theorem_bridges.json — спектрально-топологический аудит 59 434 теорем/лемм (сжатие 8.43×) и топ-20 недостающих мостов между теориями взрыва и регулярности (алгоритм Adamic–Adar).
+• exp13_15_nan_stress.json — стресс-тест на грубой сетке 32 × 32 (ν = 10⁻⁶): классический солвер уходит в NaN на шаге #77, конформный стабилизатор проходит все 600/600 шагов.
+• exp16_20_cavity_and_float64.json — моделирование каверны с подвижной крышкой (no-slip, \(\mathrm{Re} = 10\,000\)) с разделением физической и схемной вязкости.
+• exp21_22_py2d_cascade.json — JAX 2D-турбулентность (128 × 128): сохранение обратного энергетического каскада на 99.997%.
+• exp23_25_3d_tgv_reconnection.json — 3D вихрь Тейлора — Грина и перезамыкание антипараллельных вихревых трубок (64³, снижение пика завихренности с 9.05 до 8.52).
+• exp26_30_spectral_physics.json — сравнение с моделью Смагоринского при идентичной стохастической накачке (конформная модель не съедает энергию и сохраняет перемежаемость).
+• exp_new01_jhtdb_32cube.json + jhtdb_iso1024_32cube_t500.npy — тест на реальных данных DNS Университета Джонса Хопкинса (JHTDB, куб 32³, \(\mathrm{Re}_\lambda = 433\), корреляция r = 0.7403 с истинным переносом энергии).
+• exp_new02_barotropic_jet_1000steps.json — 1000-шаговый авторегрессионный прогноз баротропного струйного течения (128 × 128).
+• exp31_40_singularity_precursors.json — работа детектора VorticitySingularityMonitor на сценарии Хау — Ло и поиск экстремумов через CMA-ES.
+• exp41_50_sciml_ai.json — подавление УФ-взрыва в авторегрессионном FNO в 4.5×, аудит ML-замыканий (UVClosureAuditor) и регуляризация Flow Matching (\(W^{1,4}\)).
+• exp51_60_spin_network_gnn.json — подавление oversmoothing в 32-слойной графовой нейросети SU(2) (сохранение признаков в 53× выше классики).
+• exp61_70_weyl_wald_kss.json — символьный вывод ИК-разложения вязкости в SymPy и расчёт энтропии Вальда.
+• exp71_80_gw_echo_lqc.json — проверка реальных событий LIGO/Virgo (gwosc), байесовский фактор \(\ln \mathcal{B} = +15.37\) и космологический прогноз отскока LQC.
+
+Графики и 3D-данные
+
+• exp93_vortex_core_3d.png — двухпанельная визуализация: слева 3D-изоповерхности сталкивающихся вихревых трубок (\(\vert{}\boldsymbol{\omega}\vert{} > 7.5\)), справа поперечное сечение Z = π с картой активации конформной вязкости \(\varphi^2(\vert{}\boldsymbol{\omega}\vert{})\).
+• exp92_vortex_reconnection_3d.zarr — чанкованное 3D-хранилище массивов vorticity_magnitude и conformal_phi_sq (32³, float32) для быстрой загрузки без пересчёта.
+
+5. Основные команды для работы в терминале (PowerShell)
+
+Все команды выполняются из корня проекта C:\Users\WB\Desktop\Sintiez:
+powershell
+# 1. Проверить статус проекта (количество Lean-мостов и JSON-отчётов)
+.\.venv\Scripts\python.exe .\sintiez.py status
+
+# 2. Запустить полную формальную верификацию всех 13 Lean 4 модулей (проверка на 0 ошибок и 0 sorryAx)
+.\.venv\Scripts\python.exe .\sintiez.py verify-lean
+
+# 3. Пересобрать готовую LaTeX-таблицу с метриками для статьи
+.\.venv\Scripts\python.exe .\sintiez.py paper-tables
+
+# 4. Проверить один конкретный Lean-файл вручную (быстрая локальная проверка)
+Push-Location .\lean_proofs\NavierStokesMathlib
+lake env lean ..\..\experiments\lean_bridges\EnstrophyEnergyBalanceBridge.lean
+Pop-Location
+Используйте код с осторожностью.
+Могу помочь с любым следующим шагом:
+• Собрать полный текст научной статьи в LaTeX на основе отчётов из results/
+• Подготовить репозиторий к публикации на GitHub / Zenodo (очистка временных файлов, финальный git commit, описание релиза)

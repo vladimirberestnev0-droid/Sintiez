@@ -1,0 +1,39 @@
+{
+  "grid": "64^3 (spectralDNS-compatible 3D JAX)",
+  "tgv_23_24": {
+    "classic": {
+      "kappa": 0.0,
+      "elapsed_sec": 31.13,
+      "peak_phi_sq": 1.0,
+      "peak_vorticity_Linf": 2.3691,
+      "kolmogorov_slope_k3_14": -5.4035,
+      "final_kinetic_energy": 0.123885
+    },
+    "conformal": {
+      "kappa": 0.02,
+      "elapsed_sec": 31.4,
+      "peak_phi_sq": 1.2104,
+      "peak_vorticity_Linf": 2.3626,
+      "kolmogorov_slope_k3_14": -5.4056,
+      "final_kinetic_energy": 0.123854
+    }
+  },
+  "vortex_reconnection_25": {
+    "classic": {
+      "kappa": 0.0,
+      "elapsed_sec": 23.06,
+      "peak_phi_sq": 1.0,
+      "peak_vorticity_Linf": 9.0546,
+      "kolmogorov_slope_k3_14": -4.2454,
+      "final_kinetic_energy": 0.020545
+    },
+    "conformal": {
+      "kappa": 0.02,
+      "elapsed_sec": 23.34,
+      "peak_phi_sq": 7.2347,
+      "peak_vorticity_Linf": 8.5167,
+      "kolmogorov_slope_k3_14": -4.2827,
+      "final_kinetic_energy": 0.020414
+    }
+  }
+}

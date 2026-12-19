@@ -1,0 +1,50 @@
+{
+  "cluster_v_41_50": {
+    "fno_200_steps_rollout": {
+      "initial_enstrophy": 16.759,
+      "unregularized_fno_enstrophy": 17277.005,
+      "conformal_fno_enstrophy": 3836.705,
+      "uv_blowup_suppression_ratio": 4.5
+    },
+    "uv_closure_audit": {
+      "unconstrained_ml": {
+        "name": "Unconstrained_ML_LES",
+        "status": "FAIL (NEGATIVE DIFFUSION)",
+        "ir_phi_at_0": 1.0,
+        "min_phi_sq": -49.0,
+        "uv_ratio_min": -0.0005246609651535162,
+        "pass_all": false
+      },
+      "subcritical_poly_only": {
+        "name": "Subcritical_Polynomial_Only",
+        "status": "FAIL (UV DEFICIT)",
+        "ir_phi_at_0": 1.0,
+        "min_phi_sq": 1.00000000001,
+        "uv_ratio_min": 0.054287323605681656,
+        "pass_all": false
+      },
+      "conformal_ml": {
+        "name": "Conformal_PINN_LES",
+        "status": "PASS (CERTIFIED STABLE)",
+        "ir_phi_at_0": 1.0,
+        "min_phi_sq": 1.0,
+        "uv_ratio_min": 1.015080543878327,
+        "pass_all": true
+      }
+    },
+    "wasserstein_w14_flow_reg": {
+      "smooth_batch": {
+        "flow_reg_loss": 0.000313189252429076,
+        "phi_sq_mean": 1.0146786979516542,
+        "phi_sq_max": 1.0603720266433625,
+        "active_shear_fraction": 0.0078125
+      },
+      "collapse_batch": {
+        "flow_reg_loss": 169.15590136179503,
+        "phi_sq_mean": 9.94618020826082,
+        "phi_sq_max": 75.1570846855066,
+        "active_shear_fraction": 0.1484375
+      }
+    }
+  }
+}

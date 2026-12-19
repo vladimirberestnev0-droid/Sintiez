@@ -1,0 +1,28 @@
+{
+  "solver": "py2d-compatible JAX pseudospectral (128x128, float64)",
+  "nu": 1e-06,
+  "initial_low_k_energy_k1_3": 5.097901157647426e-32,
+  "initial_uv_enstrophy_k25_42": 4.6738694349028534e-30,
+  "classic_kappa_0": {
+    "kappa": 0.0,
+    "elapsed_sec": 3.411,
+    "all_finite": true,
+    "max_phi_sq": 1.0,
+    "total_energy": 3.6333232107431632,
+    "total_enstrophy": 161.8833965401016,
+    "low_k_energy_k1_3": 1.1531915209261194,
+    "uv_enstrophy_k25_42": 41.49940006821236,
+    "max_vorticity": 86.7234084962007
+  },
+  "conformal_kappa_2e_3": {
+    "kappa": 0.002,
+    "elapsed_sec": 3.611,
+    "all_finite": true,
+    "max_phi_sq": 155.2743,
+    "total_energy": 3.63179611081808,
+    "total_enstrophy": 161.39615654119365,
+    "low_k_energy_k1_3": 1.1532202091916512,
+    "uv_enstrophy_k25_42": 41.250544655447094,
+    "max_vorticity": 87.15819048388029
+  }
+}
