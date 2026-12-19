@@ -12,6 +12,8 @@ Sintiez verifies definitions, functional inequalities, and regularity theorems a
 4. **vladimirberestnev0-droid/NavierStokesMathlib** (rev. `f0d7aee`) - Core conformal-Planckian 3D Navier–Stokes regularity library on $\mathbb{T}^3$ (100 modules, 445 theorems, 75 anti-vacuity witnesses).
 5. **vladimirberestnev0-droid/RelativisticVortexGW** - Causal relativistic BDNK hydrodynamics, two-scale Kubo memory kernel, BNS post-merger HMNS spectra, and Einstein Telescope coherent stacking (13 modules).
 
+![Unified Knowledge Graph and 35 Bridges](figures/fig1_knowledge_graph_and_bridges.png)
+
 ## 2. Reference CFD Solvers (5 Repositories in `cfd_solvers/`)
 
 Conformal LES kernels and CFL bounds are validated against five reference CFD codebases:
@@ -22,12 +24,18 @@ Conformal LES kernels and CFL bounds are validated against five reference CFD co
 4. **DiogoRibeiro7/navier-stokes-solvers** (rev. `16cec74`) - Finite-difference and pseudo-spectral 2D Navier-Stokes solvers.
 5. **barbagroup/CFDPython** (rev. `92c8220`) - 12 Steps to Navier–Stokes benchmark suite.
 
+![CFD NaN Stress Test and Cavity](figures/fig2_cfd_nan_stress_and_cavity.png)
+
+![1000-Step Barotropic Jet Benchmark](figures/fig3_barotropic_jet_sciml_benchmark.png)
+
 ## 3. Verified Artifacts & Metrics
 
 *   **35 Lean 4 Bridge Modules** (`experiments/lean_bridges/`) - all verified with `0 sorryAx` and standard mathematical axioms only (`propext`, `Classical.choice`, `Quot.sound`).
 *   **Unified Theorem Knowledge Graph** (`experiments/results/exp09_unified_theorem_graph.json`): 89,457 nodes, 1,263,732 edges, and 148,432 cross-repository bridges.
 *   **Certified C99 / C++17 CFD Kernels** (`experiments/c_kernels/verified_conformal_exports.c`) - CFL stability certified with 16 * 2^(-52) IEEE-754 `float64` rounding margin.
 *   **Lean4-PDE-Benchmark v3.0** (`experiments/results/exp81_90_benchmark_v3.jsonl`) - 489 verified PDE and geometric theorems.
+
+![GWOSC Honest Falsification Audit](figures/fig4_gwosc_honest_falsification_audit.png)
 
 ## 4. Quickstart & Verification
 
