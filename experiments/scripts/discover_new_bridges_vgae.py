@@ -9,7 +9,7 @@ from scipy.sparse.linalg import eigsh
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import normalize as sk_normalize
 
-BASE = Path(r"C:\Users\WB\Desktop\Sintiez")
+BASE = Path(__file__).resolve().parents[2]
 ROOTS = {
     "NavierStokesMathlib": (BASE / r"lean_proofs\NavierStokesMathlib\NavierStokesMathlib", 0),
     "NavierStokesAndEuler": (BASE / r"lean_proofs\NavierStokesAndEuler", 1),

@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-BASE = Path(r"C:\Users\WB\Desktop\Sintiez")
+BASE = Path(__file__).resolve().parents[2]
 ROOTS = {
     "NavierStokesMathlib": BASE / r"lean_proofs\NavierStokesMathlib\NavierStokesMathlib",
     "NavierStokesAndEuler": BASE / r"lean_proofs\NavierStokesAndEuler",
