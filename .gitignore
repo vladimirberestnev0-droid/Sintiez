@@ -25,3 +25,5 @@ cfd_solvers/*/
 *.npy
 *.zarr/
 archive/results_old/exp81_90_benchmark_v3.jsonl
+lean_proofs/
+cfd_solvers/

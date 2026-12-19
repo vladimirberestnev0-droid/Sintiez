@@ -9,7 +9,7 @@ $LeanRepos = @(
     @{ Path = "lean_proofs\buckmaster-navier-stokes"; Url = "https://github.com/tristanbuckmaster/navier-stokes.git"; Rev = "ad53419" },
     @{ Path = "lean_proofs\LeanMillenniumPrizeProblems"; Url = "https://github.com/lean-dojo/LeanMillenniumPrizeProblems.git"; Rev = "603053d" },
     @{ Path = "lean_proofs\NavierStokesAndEuler"; Url = "https://github.com/openai/NavierStokesAndEuler.git"; Rev = "f9e8bc5" },
-    @{ Path = "lean_proofs\NavierStokesMathlib"; Url = "https://github.com"; Rev = "f0d7aee" }
+    @{ Path = "lean_proofs\NavierStokesMathlib"; Url = "https://github.comvladimirberestnev0-droid/NavierStokesMathlib.git"; Rev = "f0d7aee" }
 )
 
 $CfdRepos = @(
